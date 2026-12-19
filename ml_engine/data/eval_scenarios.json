@@ -1,47 +1,26 @@
 [
-  {
-    "name": "negation_stress",
-    "text": "I am not calm at all today, very overwhelmed by deadlines.",
-    "expected_any": [
-      "stressed",
-      "anxious"
-    ]
-  },
-  {
-    "name": "negation_recovery",
-    "text": "I am no longer anxious, finally peaceful and steady.",
-    "expected_any": [
-      "calm",
-      "happy"
-    ]
-  },
-  {
-    "name": "sad_fatigue",
-    "text": "I feel empty, lonely, exhausted, and discouraged lately.",
-    "expected_any": [
-      "sad"
-    ]
-  },
-  {
-    "name": "happy_win",
-    "text": "I feel genuinely proud, excited, and grateful about my project.",
-    "expected_any": [
-      "happy"
-    ]
-  },
-  {
-    "name": "neutral_routine",
-    "text": "Nothing special happened today, just a typical ordinary routine.",
-    "expected_any": [
-      "neutral"
-    ]
-  },
-  {
-    "name": "anxious_uncertainty",
-    "text": "My thoughts are racing and I feel nervous and uneasy about the exam.",
-    "expected_any": [
-      "anxious",
-      "stressed"
-    ]
-  }
+  {"name": "negation_stress", "text": "I am not calm at all today, very overwhelmed by deadlines.", "expected_any": ["stressed", "anxious"]},
+  {"name": "negation_recovery", "text": "I am no longer anxious, finally peaceful and steady.", "expected_any": ["calm", "happy"]},
+  {"name": "negation_not_happy", "text": "I am not happy with how things turned out, everything feels dull.", "expected_any": ["sad"]},
+  {"name": "negation_not_stressed", "text": "Honestly I am not stressed anymore, my schedule finally feels easy.", "expected_any": ["calm", "happy"]},
+  {"name": "negation_not_okay", "text": "I am really not okay today and feel exhausted.", "expected_any": ["sad", "stressed"]},
+  {"name": "negation_cant_relax", "text": "I can't relax at all and my thoughts keep spiraling tonight.", "expected_any": ["anxious", "stressed"]},
+  {"name": "still_stressed_trap", "text": "I am still stressed and behind on three assignments.", "expected_any": ["stressed"]},
+  {"name": "still_sad_trap", "text": "Even after sleeping I still feel drained and lonely.", "expected_any": ["sad"]},
+  {"name": "waiting_bus_trap", "text": "Spent the afternoon waiting for the bus and bought groceries.", "expected_any": ["neutral"]},
+  {"name": "too_many_coffee_trap", "text": "Had too much coffee and met many friends after class, normal afternoon.", "expected_any": ["neutral", "happy"]},
+  {"name": "sad_fatigue", "text": "I feel empty, lonely, exhausted, and discouraged lately.", "expected_any": ["sad"]},
+  {"name": "sad_subtle", "text": "I just kept staring at the ceiling all evening and didn't feel like texting anyone back.", "expected_any": ["sad", "neutral"]},
+  {"name": "sad_regret", "text": "I keep replaying old mistakes and feel defeated and hollow inside.", "expected_any": ["sad"]},
+  {"name": "happy_win", "text": "I feel genuinely proud, excited, and grateful about my project.", "expected_any": ["happy"]},
+  {"name": "happy_casual", "text": "We nailed the presentation and celebrated over dinner, best day in months!", "expected_any": ["happy"]},
+  {"name": "happy_momentum", "text": "Woke up energized and smiling, everything finally feels rewarding.", "expected_any": ["happy"]},
+  {"name": "calm_grounded", "text": "My mind feels quiet, rested, and unhurried this morning.", "expected_any": ["calm"]},
+  {"name": "calm_relief", "text": "Submitted the report early and I finally feel relieved and balanced.", "expected_any": ["calm", "happy"]},
+  {"name": "neutral_routine", "text": "Nothing special happened today, just a typical ordinary routine.", "expected_any": ["neutral"]},
+  {"name": "neutral_factual", "text": "Attended two morning lectures, ate lunch, and went home at five.", "expected_any": ["neutral"]},
+  {"name": "anxious_uncertainty", "text": "My thoughts are racing and I feel nervous and uneasy about the exam.", "expected_any": ["anxious", "stressed"]},
+  {"name": "anxious_physical", "text": "My stomach is in knots and I feel shaky waiting on the results.", "expected_any": ["anxious"]},
+  {"name": "stressed_burnout", "text": "I am completely slammed with deadlines, frazzled, and stretched to burnout.", "expected_any": ["stressed"]},
+  {"name": "stressed_irritated", "text": "Every task feels urgent, my workload is chaotic, and I snapped at everyone.", "expected_any": ["stressed"]}
 ]

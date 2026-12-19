@@ -28,6 +28,9 @@ NEGATION_WORDS = {
     "not", "no", "never", "hardly", "barely", "neither", "nor",
     "dont", "don't", "isnt", "isn't", "wasnt", "wasn't",
     "werent", "weren't", "cant", "can't", "won't", "wont", "without",
+    "didnt", "didn't", "doesnt", "doesn't", "havent", "haven't",
+    "hadnt", "hadn't", "couldnt", "couldn't", "shouldnt", "shouldn't",
+    "wouldnt", "wouldn't", "aint", "ain't",
 }
 
 TOKEN_PATTERN = re.compile(r"[a-z']+")
@@ -56,8 +59,12 @@ def negation_preprocess(text: str) -> str:
 
 
 def build_feature_vector(raw_scores: dict, text_count: int = 0, total_answers: int = 1) -> list:
-    """Builds the exact 18-feature ordered vector consumed by the structured ML model."""
-    raws = [max(0.0, float(raw_scores.get(em, 0.0))) for em in CORE_EMOTIONS]
+    """Builds the exact 18-feature ordered vector consumed by the structured ML model.
+    Normalizes raw scores by answered question count so 3-question and 15-question
+    surveys stay on the same feature scale.
+    """
+    scale = float(max(1, int(total_answers)))
+    raws = [max(0.0, float(raw_scores.get(em, 0.0))) / scale for em in CORE_EMOTIONS]
     total = sum(raws)
     if total > 1e-9:
         shares = [v / total for v in raws]
@@ -73,7 +80,7 @@ def build_feature_vector(raw_scores: dict, text_count: int = 0, total_answers: i
     s = dict(zip(CORE_EMOTIONS, shares))
     valence = (s["happy"] + s["calm"]) - (s["sad"] + s["anxious"] + s["stressed"])
     arousal = (s["happy"] + s["anxious"] + s["stressed"]) - (s["calm"] + s["sad"])
-    modality_ratio_text = float(text_count) / max(1, int(total_answers))
+    modality_ratio_text = float(text_count) / scale
 
     return [
         *[round(v, 5) for v in raws],
@@ -94,50 +101,56 @@ AFFECT_LEXICON = {
         "positive", "hopeful", "smiling", "smile", "energetic", "energized",
         "motivated", "rewarding", "accomplished", "celebrate", "cheering",
         "nailed", "won", "great", "awesome", "fantastic", "bright", "upbeat",
-        "elated", "pleased", "boosted", "thriving",
+        "elated", "pleased", "boosted", "thriving", "fulfilled", "uplifted",
+        "celebrating", "pumped", "stoked", "ecstatic",
     },
     "calm": {
         "calm", "peaceful", "relaxed", "relax", "steady", "grounded", "clear",
         "balanced", "composed", "rested", "refreshed", "comfortable", "serene",
         "chill", "chilled", "secure", "stable", "patient", "gentle", "quiet",
         "easy", "smooth", "alright", "fine", "settled", "unhurried", "centered",
-        "still", "soft", "relief", "relieved", "mindful", "content", "peace",
+        "soft", "relief", "relieved", "mindful", "content", "peace",
+        "tranquil", "decompressed", "mellow", "unbothered",
     },
     "neutral": {
         "ordinary", "routine", "average", "typical", "standard", "normal",
         "usual", "flat", "neutral", "indifferent", "autopilot", "regular",
         "moderate", "predictable", "unchanged", "meh", "unremarkable",
         "nothing", "okay", "ok", "basic", "same", "casual", "plain", "coasting",
+        "uneventful", "mundane", "baseline",
     },
     "sad": {
         "sad", "heavy", "low", "drained", "empty", "lonely", "alone",
         "disappointed", "discouraged", "down", "hopeless", "exhausted",
         "gloomy", "unmotivated", "hurt", "heartbroken", "crying", "cry",
         "tears", "numb", "disconnected", "regret", "guilt", "miserable",
-        "miss", "defeated", "tired", "barely", "silent", "withdrawn", "grief",
-        "blue", "dull", "broken", "hollow", "unhappy",
+        "miss", "defeated", "tired", "silent", "withdrawn", "grief",
+        "blue", "dull", "broken", "hollow", "unhappy", "teary", "dejected",
+        "isolated", "fatigued", "exhaustion", "lifeless", "heartache",
     },
     "anxious": {
         "anxious", "anxiety", "overthinking", "overthink", "nervous", "worried",
         "worry", "restless", "jittery", "uneasy", "afraid", "fear", "tense",
         "uncertain", "uncertainty", "doubt", "shaky", "dread", "insecure",
-        "apprehensive", "scared", "panic", "panicky", "racing", "waiting",
+        "apprehensive", "scared", "panic", "panicky", "panicked", "racing",
         "edge", "sweaty", "tight", "paranoid", "hesitant", "stomach", "shaken",
+        "spiraling", "antsy", "butterflies", "fixating", "foreboding",
     },
     "stressed": {
         "stressed", "stress", "overwhelmed", "overwhelming", "deadline",
-        "deadlines", "pressure", "burnt", "burnout", "frustrated", "rushed",
-        "swamped", "chaotic", "unmanageable", "behind", "irritated", "angry",
-        "burden", "overloaded", "overload", "snapped", "buried", "hectic",
-        "crashed", "crash", "urgent", "exams", "workload", "assignments",
-        "reports", "too", "many", "piling", "crushed", "stretched", "mad",
+        "deadlines", "pressure", "pressured", "burnt", "burnout", "frustrated",
+        "rushed", "swamped", "chaotic", "unmanageable", "behind", "irritated",
+        "angry", "burden", "overloaded", "overload", "snapped", "snapping",
+        "buried", "hectic", "crashed", "crash", "urgent", "exams", "workload",
+        "assignments", "reports", "piling", "crushed", "stretched", "mad",
+        "frazzled", "agitated", "crunched", "slammed", "exhausting", "underwater",
     },
 }
 
 NEGATION_FLIP = {
     "happy": "sad",
     "calm": "anxious",
-    "neutral": "neutral",
+    "neutral": "sad",
     "sad": "calm",
     "anxious": "calm",
     "stressed": "calm",

@@ -11,13 +11,15 @@ OPPOSITE_MAP = {
     "sad": "calm",
     "happy": "sad",
     "calm": "stressed",
-    "neutral": "neutral",
+    "neutral": "sad",
 }
 
 NEGATIONS = {
     "not", "no", "never", "dont", "don't", "isnt", "isn't",
     "wasnt", "wasn't", "cant", "can't", "hardly", "barely",
-    "without", "less",
+    "without", "less", "didnt", "didn't", "doesnt", "doesn't",
+    "havent", "haven't", "hadnt", "hadn't", "couldnt", "couldn't",
+    "shouldnt", "shouldn't", "wouldnt", "wouldn't", "aint", "ain't",
 }
 
 INTENSIFIERS = {
@@ -35,32 +37,32 @@ LEXICON = {
     "calm": {
         "calm", "relaxed", "peaceful", "balanced", "steady", "composed",
         "comfortable", "content", "serene", "grounded", "rested", "refreshed",
-        "chill", "settled", "confident", "secure", "fine", "okay", "alright",
+        "chill", "settled", "confident", "secure", "fine", "alright", "relief", "relieved",
         "manageable", "smooth", "clear", "stable",
     },
     "neutral": {
         "normal", "average", "usual", "routine", "ordinary", "meh",
         "indifferent", "nothing", "unchanged", "standard", "typical",
-        "moderate", "mixed",
+        "moderate", "mixed", "okay", "ok",
     },
     "sad": {
         "sad", "down", "low", "empty", "lonely", "hopeless", "drained",
         "exhausted", "tired", "depressed", "disappointed", "hurt", "grief",
         "cry", "crying", "miserable", "unhappy", "broken", "heartbroken",
-        "numb", "gloomy", "loss", "miss", "missing", "regret", "guilty",
+        "numb", "gloomy", "loss", "miss", "missing", "regret", "guilty", "discouraged", "defeated", "fatigued", "hollow", "teary",
     },
     "anxious": {
         "anxious", "anxiety", "nervous", "worried", "worry", "fear", "scared",
         "afraid", "uneasy", "restless", "panic", "panicking", "uncertain",
         "dread", "tense", "jittery", "insecure", "overthinking", "paranoid",
-        "apprehensive", "shaky", "doubt", "doubtful",
+        "apprehensive", "shaky", "doubt", "doubtful", "spiraling", "panicked", "antsy",
     },
     "stressed": {
         "stressed", "stress", "overwhelmed", "pressure", "pressured", "deadline",
         "deadlines", "burnout", "burnt", "overload", "overloaded", "hectic",
         "frustrated", "irritated", "angry", "annoyed", "swamped", "rushed",
         "behind", "workload", "exam", "exams", "assignment", "assignments",
-        "struggling", "intense", "burden", "chaos", "chaotic",
+        "struggling", "intense", "burden", "chaos", "chaotic", "frazzled", "slammed", "underwater",
     },
 }
 

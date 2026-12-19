@@ -3,14 +3,17 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   BarChart3,
+  CheckCircle2,
   Clock,
   Cpu,
   Eye,
   LineChart as LineChartIcon,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
+  XCircle,
 } from "lucide-react";
 import {
   Bar,
@@ -40,6 +43,58 @@ const EMOTION_COLORS = {
   stressed: "#f43f5e",
   uncertain: "#94a3b8",
 };
+
+function TimelineTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const pt = payload[0].payload;
+  const color = EMOTION_COLORS[pt.emotion] || "#64748b";
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-card text-xs space-y-1 max-w-[220px]">
+      <p className="font-semibold text-slate-900 truncate">{pt.title || "Check-in"}</p>
+      <p className="text-[11px] text-slate-500">{pt.label}</p>
+      <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+        <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+          {getEmotionMeta(pt.emotion).label}
+        </span>
+        <span className="font-bold text-slate-900 tabular-nums">{pt.confidence}%</span>
+      </div>
+    </div>
+  );
+}
+
+function DistributionTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const pt = payload[0].payload;
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-card text-xs flex items-center gap-2">
+      <span
+        className="h-2.5 w-2.5 rounded-full"
+        style={{ backgroundColor: EMOTION_COLORS[pt.rawKey] || "#64748b" }}
+      />
+      <span className="font-semibold text-slate-900">{pt.emotion}:</span>
+      <span className="tabular-nums text-slate-600">
+        {pt.count} submission{pt.count === 1 ? "" : "s"}
+      </span>
+    </div>
+  );
+}
+
+function CompareTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const pt = payload[0].payload;
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-card text-xs space-y-0.5">
+      <p className="font-semibold text-slate-900">{pt.name} Questionnaires</p>
+      <p className="text-slate-600 tabular-nums">
+        Avg confidence: <span className="font-bold text-slate-900">{pt.count ? `${pt.avg}%` : "—"}</span>
+      </p>
+      <p className="text-[11px] text-slate-500">
+        {pt.count} submission{pt.count === 1 ? "" : "s"}
+      </p>
+    </div>
+  );
+}
 
 export default function HistoryPage() {
   const navigate = useNavigate();
@@ -109,17 +164,34 @@ export default function HistoryPage() {
     emotion: t.dominant_emotion,
     title: t.questionnaire_title,
   }));
-  const distData = (stats?.emotion_distribution || []).map((d) => ({
-    emotion: getEmotionMeta(d.emotion).label,
-    rawKey: d.emotion,
-    count: d.count,
-  }));
-  const compareData = [
-    { name: "Custom", avg: stats?.comparison?.custom_avg_confidence ?? 0, fill: "#4f46e5" },
-    { name: "Template", avg: stats?.comparison?.template_avg_confidence ?? 0, fill: "#0d9488" },
-  ];
+  const distData = (stats?.emotion_distribution || [])
+    .map((d) => ({
+      emotion: getEmotionMeta(d.emotion).label,
+      rawKey: d.emotion,
+      count: d.count,
+    }))
+    .sort((a, b) => b.count - a.count);
 
+  const customCount = stats?.comparison?.custom_count || 0;
+  const templateCount = stats?.comparison?.template_count || 0;
+  const compareData = [
+    {
+      name: "Custom",
+      avg: stats?.comparison?.custom_avg_confidence ?? 0,
+      count: customCount,
+      fill: "#4f46e5",
+    },
+    {
+      name: "Template",
+      avg: stats?.comparison?.template_avg_confidence ?? 0,
+      count: templateCount,
+      fill: "#0d9488",
+    },
+  ];
+  const topDist = distData[0] || null;
   const report = modelInfo?.report;
+  const checks = report?.negation_sanity_checks || [];
+  const passedCount = checks.filter((s) => s.passed).length;
 
   return (
     <AppShell
@@ -131,7 +203,7 @@ export default function HistoryPage() {
             type="button"
             onClick={() => setTab("history")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              tab === "history" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+              tab === "history" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
             }`}
           >
             <LineChartIcon className="h-3.5 w-3.5" />
@@ -141,7 +213,7 @@ export default function HistoryPage() {
             type="button"
             onClick={() => setTab("model")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              tab === "model" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+              tab === "model" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" />
@@ -154,7 +226,7 @@ export default function HistoryPage() {
         <>
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Custom Avg. Confidence
               </p>
               <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
@@ -163,11 +235,11 @@ export default function HistoryPage() {
                   : "—"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Across {stats?.comparison?.custom_count || 0} custom submission(s)
+                Across {customCount} custom submission{customCount === 1 ? "" : "s"}
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Template Avg. Confidence
               </p>
               <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
@@ -176,12 +248,12 @@ export default function HistoryPage() {
                   : "—"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Across {stats?.comparison?.template_count || 0} template submission(s)
+                Across {templateCount} template submission{templateCount === 1 ? "" : "s"}
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Engine Latency
                 </p>
                 <Clock className="h-4 w-4 text-teal-600" />
@@ -190,49 +262,68 @@ export default function HistoryPage() {
                 {stats?.avg_inference_ms != null ? `${stats.avg_inference_ms} ms` : "—"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Model: <span className="font-mono">{modelInfo?.active_model_version || "—"}</span>
+                Model: <span className="font-mono text-slate-700">{modelInfo?.active_model_version || "—"}</span>
               </p>
             </div>
           </section>
 
-          {/* Interactive Recharts Grid */}
+          {/* Balanced Recharts Grid */}
           {stats && stats.total_responses > 0 && (
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">
-                  Confidence Over Time (Last 30)
-                </h3>
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
+              <div className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Confidence Over Time (Last 30)
+                  </h3>
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {timelineData.length} point{timelineData.length === 1 ? "" : "s"}
+                  </span>
+                </div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={timelineData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#64748b" }} unit="%" />
-                      <Tooltip formatter={(v) => [`${v}%`, "Confidence"]} />
+                    <LineChart data={timelineData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} tickLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#64748b" }} unit="%" tickLine={false} axisLine={false} />
+                      <Tooltip content={<TimelineTooltip />} />
                       <Line
                         type="monotone"
                         dataKey="confidence"
                         stroke="#4f46e5"
                         strokeWidth={2.5}
-                        dot={{ r: 3.5, fill: "#4f46e5" }}
+                        dot={{ r: 4, fill: "#4f46e5", stroke: "#ffffff", strokeWidth: 2 }}
+                        activeDot={{ r: 6, fill: "#4f46e5", stroke: "#e0e7ff", strokeWidth: 4 }}
                       />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">
                   Emotion Distribution
                 </h3>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={distData} layout="vertical" margin={{ left: 10 }}>
+                    <BarChart data={distData} layout="vertical" margin={{ left: 6, right: 16 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b" }} />
-                      <YAxis dataKey="emotion" type="category" width={72} tick={{ fontSize: 11, fill: "#475569" }} />
-                      <Tooltip />
-                      <Bar dataKey="count" radius={[0, 6, 6, 0]}>
+                      <XAxis
+                        type="number"
+                        allowDecimals={false}
+                        domain={[0, (dataMax) => Math.max(dataMax, 3)]}
+                        tick={{ fontSize: 11, fill: "#64748b" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        dataKey="emotion"
+                        type="category"
+                        width={76}
+                        tick={{ fontSize: 11, fill: "#334155", fontWeight: 500 }}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <Tooltip content={<DistributionTooltip />} cursor={{ fill: "#f8fafc" }} />
+                      <Bar dataKey="count" maxBarSize={26} radius={[0, 6, 6, 0]}>
                         {distData.map((entry) => (
                           <Cell key={entry.rawKey} fill={EMOTION_COLORS[entry.rawKey] || "#64748b"} />
                         ))}
@@ -242,17 +333,22 @@ export default function HistoryPage() {
                 </div>
               </div>
 
-              <div className="lg:col-span-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                  Custom vs. Template Average Confidence
-                </h3>
-                <div className="h-40">
+              <div className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Custom vs. Template Average Confidence
+                  </h3>
+                  <span className="text-[11px] text-slate-400">
+                    Custom n={customCount} · Template n={templateCount}
+                  </span>
+                </div>
+                <div className="h-44">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={compareData} barSize={56}>
+                    <BarChart data={compareData} barSize={54} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                      <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#334155" }} />
-                      <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: "#64748b" }} />
-                      <Tooltip formatter={(v) => [`${v}%`, "Avg Confidence"]} />
+                      <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#334155", fontWeight: 500 }} tickLine={false} />
+                      <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: "#64748b" }} tickLine={false} axisLine={false} />
+                      <Tooltip content={<CompareTooltip />} cursor={{ fill: "#f8fafc" }} />
                       <Bar dataKey="avg" radius={[8, 8, 0, 0]}>
                         {compareData.map((entry) => (
                           <Cell key={entry.name} fill={entry.fill} />
@@ -260,6 +356,36 @@ export default function HistoryPage() {
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-gradient-to-br from-slate-900 to-slate-800 text-slate-100 p-5 shadow-soft flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-teal-300">
+                    <Sparkles className="h-3 w-3" />
+                    Analytics Snapshot
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400">Most Frequent State</p>
+                    <p className="mt-0.5 text-2xl font-bold tracking-tight text-white">
+                      {topDist ? topDist.emotion : "—"}
+                      {topDist && (
+                        <span className="ml-2 text-xs font-normal text-slate-300">
+                          ({topDist.count} of {stats.total_responses})
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
+                  <span>Total saved check-ins: <strong className="text-white tabular-nums">{stats.total_responses}</strong></span>
+                  <Link
+                    to="/questionnaires"
+                    className="font-semibold text-indigo-300 hover:text-indigo-200 transition"
+                  >
+                    New check-in →
+                  </Link>
                 </div>
               </div>
             </section>
@@ -274,13 +400,13 @@ export default function HistoryPage() {
                 placeholder="Search by questionnaire title..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15 transition"
               />
             </div>
             <select
               value={emotion}
               onChange={(e) => setEmotion(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15 transition"
             >
               <option value="">All emotions</option>
               {[...CORE_EMOTIONS, "uncertain"].map((em) => (
@@ -292,7 +418,7 @@ export default function HistoryPage() {
             <select
               value={scope}
               onChange={(e) => setScope(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15 transition"
             >
               <option value="">Custom & Templates</option>
               <option value="custom">Custom only</option>
@@ -306,7 +432,7 @@ export default function HistoryPage() {
                   setEmotion("");
                   setScope("");
                 }}
-                className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
               >
                 <X className="h-3.5 w-3.5" />
                 Clear
@@ -347,7 +473,7 @@ export default function HistoryPage() {
                     {rows.map((r) => (
                       <tr
                         key={r.response_id}
-                        className="hover:bg-slate-50/70 transition cursor-pointer"
+                        className="hover:bg-slate-50/80 transition cursor-pointer"
                         onClick={() => navigate(`/results/${r.response_id}`)}
                       >
                         <td className="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">
@@ -385,7 +511,7 @@ export default function HistoryPage() {
                         >
                           <Link
                             to={`/results/${r.response_id}`}
-                            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-indigo-50 hover:text-indigo-600"
+                            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition"
                             title="Open report"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -393,7 +519,7 @@ export default function HistoryPage() {
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(r)}
-                            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition"
                             title="Delete"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -418,7 +544,7 @@ export default function HistoryPage() {
                 {!hasFilters && (
                   <Link
                     to="/questionnaires"
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Start a check-in
@@ -437,7 +563,7 @@ export default function HistoryPage() {
             </div>
           ) : (
             <>
-              <section className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Active Engine</p>
                   <p className="mt-1.5 text-lg font-bold font-mono text-slate-900">
@@ -459,10 +585,13 @@ export default function HistoryPage() {
                   <p className="text-[11px] text-slate-500">{report.text.winner.model_name}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Negation Checks</p>
-                  <p className="mt-1.5 text-2xl font-bold text-emerald-600 tabular-nums">
-                    {report.negation_sanity_checks.filter((s) => s.passed).length}/
-                    {report.negation_sanity_checks.length}
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Blind & Negation Checks</p>
+                  <p
+                    className={`mt-1.5 text-2xl font-bold tabular-nums ${
+                      passedCount === checks.length ? "text-emerald-600" : "text-amber-600"
+                    }`}
+                  >
+                    {passedCount}/{checks.length}
                   </p>
                   <p className="text-[11px] text-slate-500">Regression suite passed</p>
                 </div>
@@ -470,7 +599,7 @@ export default function HistoryPage() {
 
               {["structured", "text"].map((sec) => (
                 <section key={sec} className="rounded-2xl border border-slate-200 bg-white shadow-soft overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-900 capitalize">
                       {sec} Models — Held-Out Test Set
                     </h3>
@@ -484,6 +613,7 @@ export default function HistoryPage() {
                       <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
                         <tr>
                           <th className="px-5 py-2.5">Model</th>
+                          <th className="px-4 py-2.5 text-right">Val F1</th>
                           <th className="px-4 py-2.5 text-right">Accuracy</th>
                           <th className="px-4 py-2.5 text-right">Macro F1</th>
                           <th className="px-4 py-2.5 text-right">Log Loss</th>
@@ -495,13 +625,16 @@ export default function HistoryPage() {
                           const isWin = m.model_name === report[sec].winner.model_name;
                           return (
                             <tr key={m.model_name} className={isWin ? "bg-indigo-50/40 font-semibold" : ""}>
-                              <td className="px-5 py-2.5 font-mono text-slate-800">
+                              <td className="px-5 py-2.5 font-mono text-slate-800 whitespace-nowrap">
                                 {m.model_name}
                                 {isWin && (
                                   <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-sans font-bold text-indigo-700">
                                     WINNER
                                   </span>
                                 )}
+                              </td>
+                              <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                                {m.val_macro_f1 != null ? `${(m.val_macro_f1 * 100).toFixed(2)}%` : "—"}
                               </td>
                               <td className="px-4 py-2.5 text-right tabular-nums">{(m.accuracy * 100).toFixed(2)}%</td>
                               <td className="px-4 py-2.5 text-right tabular-nums">{(m.macro_f1 * 100).toFixed(2)}%</td>
@@ -515,6 +648,62 @@ export default function HistoryPage() {
                   </div>
                 </section>
               ))}
+
+              {checks.length > 0 && (
+                <section className="rounded-2xl border border-slate-200 bg-white shadow-soft overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Blind & Negation Regression Suite
+                    </h3>
+                    <span className="text-xs text-slate-500">
+                      {passedCount} of {checks.length} unseen scenarios passed
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
+                        <tr>
+                          <th className="px-5 py-2.5">Status</th>
+                          <th className="px-4 py-2.5">Scenario</th>
+                          <th className="px-4 py-2.5">Sample Input</th>
+                          <th className="px-4 py-2.5">Predicted</th>
+                          <th className="px-4 py-2.5">Expected</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {checks.map((c) => (
+                          <tr key={c.name} className={c.passed ? "" : "bg-rose-50/40"}>
+                            <td className="px-5 py-2.5 whitespace-nowrap">
+                              {c.passed ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  PASS
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                  <XCircle className="h-3 w-3" />
+                                  FAIL
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-slate-700 whitespace-nowrap">{c.name}</td>
+                            <td className="px-4 py-2.5 text-slate-600 max-w-sm">{c.text}</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap font-semibold text-slate-900">
+                              {c.predicted}{" "}
+                              <span className="font-normal text-slate-500 tabular-nums">
+                                ({(c.confidence * 100).toFixed(1)}%)
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap text-slate-500">
+                              {(c.expected_any || []).join(" / ")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
             </>
           )}
         </div>

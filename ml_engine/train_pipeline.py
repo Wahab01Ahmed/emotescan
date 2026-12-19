@@ -178,12 +178,16 @@ def train_structured(csv_path: Path):
 
     # Select winner strictly on Validation Macro-F1 (zero test leakage)
     val_summary = {name: evaluate_model(name, mdl, X_val, y_val, LABELS) for name, mdl in all_models.items()}
-    best_name = max(val_summary, key=lambda n: (val_summary[n]["macro_f1"], -val_summary[n]["log_loss"]))
+    best_name = max(
+        val_summary,
+        key=lambda n: val_summary[n]["macro_f1"] - 0.25 * val_summary[n]["log_loss"],
+    )
 
     test_benchmarks = []
     for name, mdl in all_models.items():
         metrics = evaluate_model(name, mdl, X_te, y_te, LABELS)
         metrics["val_macro_f1"] = val_summary[name]["macro_f1"]
+        metrics["val_log_loss"] = val_summary[name]["log_loss"]
         if name == "logistic_regression":
             metrics["best_params"] = lr_grid.best_params_
         elif name == "random_forest":
@@ -237,12 +241,16 @@ def train_text(csv_path: Path):
         pipe.fit(X_tr, y_tr)
         val_summary[name] = evaluate_model(name, pipe, X_val, y_val, LABELS)
 
-    best_name = max(val_summary, key=lambda n: (val_summary[n]["macro_f1"], -val_summary[n]["log_loss"]))
+    best_name = max(
+        val_summary,
+        key=lambda n: val_summary[n]["macro_f1"] - 0.25 * val_summary[n]["log_loss"],
+    )
 
     test_benchmarks = []
     for name, pipe in candidates.items():
         metrics = evaluate_model(name, pipe, X_te, y_te, LABELS)
         metrics["val_macro_f1"] = val_summary[name]["macro_f1"]
+        metrics["val_log_loss"] = val_summary[name]["log_loss"]
         metrics["cv5_macro_f1"] = cv_summary[name]
         test_benchmarks.append(metrics)
 

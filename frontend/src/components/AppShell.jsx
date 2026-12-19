@@ -107,7 +107,7 @@ export default function AppShell({ title, subtitle, actions, children }) {
               Local Engine Active
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-              Model: <span className="text-slate-200 font-mono">weighted-lexicon-v1</span>
+              Model: <span className="text-slate-200 font-mono">hybrid-ml-v2</span>
               <br />
               Runs offline with zero external AI APIs.
             </p>

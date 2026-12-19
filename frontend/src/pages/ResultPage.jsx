@@ -81,6 +81,16 @@ export default function ResultPage() {
   const contributions = meta.contributions || [];
   const secondary = meta.secondary_emotions || [];
   const breakdown = meta.source_breakdown || {};
+  const likertCount = Number(breakdown.likert || 0);
+  const mcqCount = Number(breakdown.mcq || 0);
+  const textCount = Number(breakdown.text || 0);
+  const totalSources = Math.max(1, likertCount + mcqCount + textCount);
+
+  const fusionWeights = meta.fusion_weights || null;
+  const structPct =
+    fusionWeights?.structured != null ? Math.round(Number(fusionWeights.structured) * 100) : null;
+  const textPct =
+    fusionWeights?.text != null ? Math.round(Number(fusionWeights.text) * 100) : null;
 
   const rankedScores = CORE_EMOTIONS.map((label) => ({
     label,
@@ -100,14 +110,14 @@ export default function ResultPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
             <Printer className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Print</span>
           </button>
           <Link
             to="/history"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             History
@@ -129,25 +139,30 @@ export default function ResultPage() {
         <div className="space-y-6 pb-12">
           {/* Hero Summary */}
           <section
-            className={`rounded-2xl border bg-gradient-to-br p-6 sm:p-8 shadow-card flex flex-col md:flex-row items-center md:items-start justify-between gap-8 ${dominantMeta.surface}`}
+            className={`rounded-2xl border bg-gradient-to-br p-6 sm:p-8 shadow-card print:shadow-none flex flex-col md:flex-row items-center md:items-start justify-between gap-8 ${dominantMeta.surface}`}
           >
             <div className="space-y-4 text-center md:text-left max-w-2xl">
               <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-mono font-semibold text-slate-700 ring-1 ring-slate-200/90 shadow-sm">
                   <Cpu className="h-3 w-3 text-indigo-600" />
-                  {result.model_version || "weighted-lexicon-v1"}
+                  {result.model_version || "hybrid-ml-v2"}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200/90 shadow-sm tabular-nums">
                   <Clock className="h-3 w-3 text-teal-600" />
                   {result.inference_ms != null ? `${result.inference_ms} ms` : "—"}
                 </span>
-                <span className="inline-flex items-center rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                <span className="inline-flex items-center rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200/90">
                   {result.is_custom ? "Custom Questionnaire" : "System Template"}
                 </span>
+                {structPct != null && textPct != null && (
+                  <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/80">
+                    Fusion: {structPct}% Struct · {textPct}% Text
+                  </span>
+                )}
               </div>
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">
                   Detected Primary State
                 </p>
                 <div className="mt-1.5 flex items-center justify-center md:justify-start gap-3 flex-wrap">
@@ -163,7 +178,7 @@ export default function ResultPage() {
               </p>
 
               {result.dominant_emotion === "uncertain" && meta.low_confidence_reason && (
-                <div className="rounded-xl border border-violet-200 bg-violet-50/80 px-3.5 py-2.5 text-xs text-violet-800">
+                <div className="rounded-xl border border-violet-200 bg-violet-50/90 px-3.5 py-2.5 text-xs text-violet-800">
                   {LOW_CONF_TEXT[meta.low_confidence_reason] || meta.low_confidence_reason}
                 </div>
               )}
@@ -205,19 +220,22 @@ export default function ResultPage() {
               <RadialConfidence
                 percentage={result.confidence || 0}
                 label={result.dominant_emotion}
-                size={164}
+                size={168}
               />
             </div>
           </section>
 
           {/* Scores & Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft space-y-4">
-              <div className="flex items-center gap-2">
-                <Brain className="h-4 w-4 text-indigo-600" />
-                <h3 className="text-base font-bold text-slate-900">Full Emotion Distribution</h3>
+            <section className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft print:shadow-none space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Brain className="h-4 w-4 text-indigo-600" />
+                  <h3 className="text-base font-bold text-slate-900">Full Emotion Distribution</h3>
+                </div>
+                <span className="text-[11px] font-medium text-slate-400">Ranked probability</span>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-4 pt-1">
                 {rankedScores.map((item) => (
                   <ScoreBar
                     key={item.label}
@@ -229,33 +247,62 @@ export default function ResultPage() {
               </div>
             </section>
 
-            <section className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft space-y-4">
-              <h3 className="text-base font-bold text-slate-900">Signal Sources</h3>
-              <p className="text-xs text-slate-500">
-                Breakdown of question types contributing to this prediction
-              </p>
+            <section className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft print:shadow-none space-y-4 flex flex-col justify-between">
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Signal Sources</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Mix of {likertCount + mcqCount + textCount} submitted question(s) feeding the engine
+                  </p>
+                </div>
 
-              <div className="grid grid-cols-3 gap-3 pt-1">
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
-                  <Sliders className="h-4 w-4 text-indigo-600 mx-auto" />
-                  <p className="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">
-                    {breakdown.likert || 0}
-                  </p>
-                  <p className="text-[11px] font-medium text-slate-500">Likert</p>
+                {/* Proportional Mix Strip */}
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 flex">
+                  {likertCount > 0 && (
+                    <div
+                      className="bg-indigo-500 transition-all"
+                      style={{ width: `${(likertCount / totalSources) * 100}%` }}
+                      title={`Likert: ${likertCount}`}
+                    />
+                  )}
+                  {mcqCount > 0 && (
+                    <div
+                      className="bg-teal-500 transition-all"
+                      style={{ width: `${(mcqCount / totalSources) * 100}%` }}
+                      title={`MCQ: ${mcqCount}`}
+                    />
+                  )}
+                  {textCount > 0 && (
+                    <div
+                      className="bg-amber-500 transition-all"
+                      style={{ width: `${(textCount / totalSources) * 100}%` }}
+                      title={`Text: ${textCount}`}
+                    />
+                  )}
                 </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
-                  <ListChecks className="h-4 w-4 text-teal-600 mx-auto" />
-                  <p className="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">
-                    {breakdown.mcq || 0}
-                  </p>
-                  <p className="text-[11px] font-medium text-slate-500">MCQ</p>
-                </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
-                  <MessageSquareText className="h-4 w-4 text-amber-600 mx-auto" />
-                  <p className="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">
-                    {breakdown.text || 0}
-                  </p>
-                  <p className="text-[11px] font-medium text-slate-500">Text</p>
+
+                <div className="grid grid-cols-3 gap-3 pt-1">
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-center">
+                    <Sliders className="h-4 w-4 text-indigo-600 mx-auto" />
+                    <p className="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">
+                      {likertCount}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500">Likert</p>
+                  </div>
+                  <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-3 text-center">
+                    <ListChecks className="h-4 w-4 text-teal-600 mx-auto" />
+                    <p className="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">
+                      {mcqCount}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500">MCQ</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-100 bg-amber-50/40 p-3 text-center">
+                    <MessageSquareText className="h-4 w-4 text-amber-600 mx-auto" />
+                    <p className="mt-1.5 text-xl font-bold text-slate-900 tabular-nums">
+                      {textCount}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500">Text</p>
+                  </div>
                 </div>
               </div>
 
@@ -271,7 +318,7 @@ export default function ResultPage() {
 
           {/* Explainable Contribution Trace */}
           {contributions.length > 0 && (
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft space-y-4">
+            <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft print:shadow-none space-y-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
                   Per-Question Explainability Trace
@@ -332,7 +379,7 @@ export default function ResultPage() {
           )}
 
           {/* Collapsible Raw Answers */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white shadow-soft overflow-hidden">
+          <section className="rounded-2xl border border-slate-200/90 bg-white shadow-soft overflow-hidden print:hidden">
             <button
               type="button"
               onClick={() => setShowAnswers((v) => !v)}
