@@ -133,6 +133,9 @@ export default function QuestionnaireBuilderPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [conflictInfo, setConflictInfo] = useState(null);
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [responseCount, setResponseCount] = useState(0);
 
   const [title, setTitle] = useState("");
@@ -151,6 +154,8 @@ export default function QuestionnaireBuilderPage() {
       .then((data) => {
         if (!active) return;
         const qnr = data.questionnaire;
+        setExpectedUpdatedAt(qnr.updated_at || "");
+        setConflictInfo(null);
         if (!qnr.can_edit) {
           setError("You do not have permission to edit this questionnaire. Clone it instead.");
           return;
@@ -175,7 +180,7 @@ export default function QuestionnaireBuilderPage() {
     return () => {
       active = false;
     };
-  }, [id, isEdit]);
+  }, [id, isEdit, reloadKey]);
 
   const addQuestion = (type) => {
     if (questions.length >= 50) {
@@ -337,7 +342,13 @@ export default function QuestionnaireBuilderPage() {
     return null;
   };
 
-  const handleSave = async (targetStatus) => {
+  const handleReloadLatest = () => {
+    setConflictInfo(null);
+    setError("");
+    setReloadKey((k) => k + 1);
+  };
+
+  const handleSave = async (targetStatus, { force = false } = {}) => {
     const validationErr = validateClient();
     if (validationErr) {
       setError(validationErr);
@@ -346,12 +357,15 @@ export default function QuestionnaireBuilderPage() {
     }
 
     setError("");
+    setConflictInfo(null);
     setSaving(true);
     const payload = {
       title: title.trim(),
       description: description.trim(),
       category,
       status: targetStatus,
+      ...(isEdit && expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}),
+      ...(isEdit && force ? { force: true } : {}),
       questions: questions.map((q, idx) => ({
         ...(q.question_id ? { question_id: q.question_id } : {}),
         question_text: q.question_text.trim(),
@@ -389,8 +403,21 @@ export default function QuestionnaireBuilderPage() {
       }
       navigate("/questionnaires");
     } catch (err) {
-      setError(err.message);
-      showToast(err.message, "error");
+      if (err.status === 409 && err.data?.error === "conflict") {
+        setConflictInfo({
+          message:
+            err.data?.message ||
+            err.message ||
+            "This questionnaire was modified elsewhere. Reload before saving.",
+          currentUpdatedAt: err.data?.current_updated_at || null,
+          targetStatus,
+        });
+        setError("");
+        showToast("Save conflict — reload latest or overwrite.", "error");
+      } else {
+        setError(err.message);
+        showToast(err.message, "error");
+      }
     } finally {
       setSaving(false);
     }
@@ -443,6 +470,42 @@ export default function QuestionnaireBuilderPage() {
         </div>
       ) : (
         <div className="space-y-6 pb-20">
+          {conflictInfo && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-sm text-amber-900">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">{conflictInfo.message}</p>
+                    {conflictInfo.currentUpdatedAt && (
+                      <p className="text-xs opacity-80">
+                        Latest server update: {conflictInfo.currentUpdatedAt.replace("T", " ").slice(0, 19)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleReloadLatest}
+                    className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    Reload latest
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleSave(conflictInfo.targetStatus, { force: true })}
+                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    Overwrite anyway
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
