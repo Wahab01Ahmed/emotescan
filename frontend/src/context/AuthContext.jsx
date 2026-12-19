@@ -31,12 +31,23 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const register = async (payload) => {
-    return apiRequest("/api/auth/register", {
+  const register = async (fullName, email, password, confirmPassword) => {
+    const payload =
+      typeof fullName === "object" && fullName !== null
+        ? fullName
+        : {
+            full_name: fullName,
+            email,
+            password,
+            confirm_password: confirmPassword,
+          };
+    const data = await apiRequest("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     });
-  };
+    setUser(data.user ?? data);
+    return data;
+  };;
 
   const logout = async () => {
     await apiRequest("/api/auth/logout", { method: "POST" });
