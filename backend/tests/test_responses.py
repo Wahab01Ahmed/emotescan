@@ -278,3 +278,57 @@ def test_response_isolation_stats_dashboard_and_delete(app, make_user, login_cli
     with app.app_context():
         assert Answer.query.filter_by(response_id=cust_resp["response_id"]).count() == 0
         assert EmotionResult.query.filter_by(response_id=cust_resp["response_id"]).count() == 0
+
+
+def test_answers_must_be_list_and_is_near_tie_flag(app, make_user, login_client, make_template):
+    from app import db
+    from app.models import EmotionResult, Response
+    from app.services.emotion_service import CORE_EMOTIONS
+
+    alice = make_user(full_name="Alice Tie", email="alice.tie@example.com")
+    tpl_id = make_template(alice["user_id"])
+    c = login_client(alice["email"], alice["password"])
+
+    for bad_payload in ({"answers": {"question_id": 1}}, {"answers": "oops"}, {}):
+        res = c.post(f"/api/questionnaires/{tpl_id}/responses", json=bad_payload)
+        assert res.status_code == 400
+
+    e1, e2 = CORE_EMOTIONS[0], CORE_EMOTIONS[1]
+
+    def create_scored_response(score_pairs):
+        with app.app_context():
+            resp = Response(
+                questionnaire_id=tpl_id,
+                user_id=alice["user_id"],
+                is_custom_snapshot=False,
+            )
+            db.session.add(resp)
+            db.session.flush()
+            for idx, (label, score) in enumerate(score_pairs):
+                db.session.add(
+                    EmotionResult(
+                        response_id=resp.response_id,
+                        emotion_label=label,
+                        confidence_score=score,
+                        is_dominant=(idx == 0),
+                        model_version="test-v1",
+                    )
+                )
+            db.session.commit()
+            return resp.response_id
+
+    def get_tie_flag(rid):
+        data = c.get(f"/api/responses/{rid}").get_json()
+        item = data.get("response") or data.get("result") or data
+        assert "is_near_tie" in item, f"Unexpected payload: {data}"
+        return item["is_near_tie"]
+
+    near_tie_id = create_scored_response([(e1, 0.42), (e2, 0.40)])
+    exact_tie_id = create_scored_response([(e1, 0.50), (e2, 0.50)])
+    clear_win_id = create_scored_response([(e1, 0.65), (e2, 0.20)])
+    all_zero_id = create_scored_response([(e1, 0.0), (e2, 0.0)])
+
+    assert get_tie_flag(near_tie_id) is True
+    assert get_tie_flag(exact_tie_id) is True
+    assert get_tie_flag(clear_win_id) is False
+    assert get_tie_flag(all_zero_id) is False

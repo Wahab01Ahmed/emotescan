@@ -181,3 +181,124 @@ def test_locked_questions_cannot_be_deleted_after_responses(make_user, login_cli
     ok_add = c.put(f"/api/questionnaires/{qid}", json={"questions": [q_lik, q_mcq, new_q]})
     assert ok_add.status_code == 200
     assert len(ok_add.get_json()["questionnaire"]["questions"]) == 3
+
+
+def test_optimistic_locking_title_questions_force_and_header(app, make_user, login_client):
+    from datetime import datetime, timedelta
+    from app import db
+    from app.models import Questionnaire
+
+    alice = make_user(full_name="Alice Lock", email="alice.lock@example.com")
+    c = login_client(alice["email"], alice["password"])
+
+    create_res = c.post(
+        "/api/questionnaires",
+        json={
+            "title": "Lock Test Deck",
+            "description": "Testing optimistic locking",
+            "category": "custom",
+            "status": "active",
+            "questions": [
+                {
+                    "question_text": "Initial prompt?",
+                    "question_type": "likert",
+                    "is_required": True,
+                    "options_json": {
+                        "min": 1,
+                        "max": 5,
+                        "labels": ["Low", "High"],
+                        "emotion_tag": "calm",
+                        "reverse_scored": False,
+                        "weight": 1.0,
+                    },
+                }
+            ],
+        },
+    )
+    assert create_res.status_code == 201
+    qnr = create_res.get_json()["questionnaire"]
+    qid = qnr["questionnaire_id"]
+    q0 = qnr["questions"][0]
+    t0 = qnr["updated_at"]
+
+    bad_ts = c.put(
+        f"/api/questionnaires/{qid}",
+        json={"title": "Should Fail", "expected_updated_at": "not-a-timestamp"},
+    )
+    assert bad_ts.status_code == 400
+
+    stale_iso = (datetime.fromisoformat(t0) - timedelta(minutes=10)).isoformat()
+    stale_res = c.put(
+        f"/api/questionnaires/{qid}",
+        json={"title": "Stale Save", "expected_updated_at": stale_iso},
+    )
+    assert stale_res.status_code == 409
+    stale_body = stale_res.get_json()
+    assert stale_body["error"] == "conflict"
+    assert stale_body.get("current_updated_at")
+    assert "modified elsewhere" in stale_body.get("message", "").lower()
+
+    hdr_res = c.put(
+        f"/api/questionnaires/{qid}",
+        headers={"If-Unmodified-Since": stale_iso},
+        json={"title": "Header Stale Save"},
+    )
+    assert hdr_res.status_code == 409
+    assert hdr_res.get_json()["error"] == "conflict"
+
+    fresh_res = c.put(
+        f"/api/questionnaires/{qid}",
+        json={"title": "Fresh Title", "expected_updated_at": t0},
+    )
+    assert fresh_res.status_code == 200
+    t1 = fresh_res.get_json()["questionnaire"]["updated_at"]
+
+    with app.app_context():
+        row = db.session.get(Questionnaire, qid)
+        row.updated_at = datetime.fromisoformat(t1) - timedelta(seconds=10)
+        db.session.commit()
+        old_t = row.updated_at.isoformat()
+
+    q_only_res = c.put(
+        f"/api/questionnaires/{qid}",
+        json={
+            "expected_updated_at": old_t,
+            "questions": [
+                {
+                    **q0,
+                    "question_text": "Edited prompt only?",
+                    "order_index": 1,
+                }
+            ],
+        },
+    )
+    assert q_only_res.status_code == 200
+    t2 = q_only_res.get_json()["questionnaire"]["updated_at"]
+    assert abs((datetime.fromisoformat(t2) - datetime.fromisoformat(old_t)).total_seconds()) > 1
+
+    stale_q_res = c.put(
+        f"/api/questionnaires/{qid}",
+        json={
+            "expected_updated_at": old_t,
+            "questions": [
+                {
+                    **q0,
+                    "question_text": "Stale question overwrite?",
+                    "order_index": 1,
+                }
+            ],
+        },
+    )
+    assert stale_q_res.status_code == 409
+    assert stale_q_res.get_json()["error"] == "conflict"
+
+    force_res = c.put(
+        f"/api/questionnaires/{qid}",
+        json={
+            "title": "Forced Title",
+            "expected_updated_at": stale_iso,
+            "force": True,
+        },
+    )
+    assert force_res.status_code == 200
+    assert force_res.get_json()["questionnaire"]["title"] == "Forced Title"
