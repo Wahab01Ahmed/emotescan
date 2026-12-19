@@ -332,3 +332,49 @@ def test_answers_must_be_list_and_is_near_tie_flag(app, make_user, login_client,
     assert get_tie_flag(exact_tie_id) is True
     assert get_tie_flag(clear_win_id) is False
     assert get_tie_flag(all_zero_id) is False
+
+
+def test_responses_list_includes_is_near_tie(app, make_user, login_client, make_template):
+    from app import db
+    from app.models import EmotionResult, Response
+    from app.services.emotion_service import CORE_EMOTIONS
+
+    alice = make_user(full_name="Alice List", email="alice.list@example.com")
+    tpl_id = make_template(alice["user_id"])
+    c = login_client(alice["email"], alice["password"])
+    e1, e2 = CORE_EMOTIONS[0], CORE_EMOTIONS[1]
+
+    with app.app_context():
+        r = Response(
+            questionnaire_id=tpl_id,
+            user_id=alice["user_id"],
+            is_custom_snapshot=False,
+        )
+        db.session.add(r)
+        db.session.flush()
+        db.session.add_all(
+            [
+                EmotionResult(
+                    response_id=r.response_id,
+                    emotion_label=e1,
+                    confidence_score=0.45,
+                    is_dominant=True,
+                    model_version="test-v1",
+                ),
+                EmotionResult(
+                    response_id=r.response_id,
+                    emotion_label=e2,
+                    confidence_score=0.43,
+                    is_dominant=False,
+                    model_version="test-v1",
+                ),
+            ]
+        )
+        db.session.commit()
+        rid = r.response_id
+
+    data = c.get("/api/responses").get_json()
+    rows = data.get("responses") or data.get("history") or data.get("items") or []
+    match = next((row for row in rows if row.get("response_id") == rid), None)
+    assert match is not None
+    assert match.get("is_near_tie") is True

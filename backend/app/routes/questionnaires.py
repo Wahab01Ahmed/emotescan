@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import func, or_
 
@@ -352,7 +352,9 @@ def _parse_iso_dt(value):
         if raw.endswith("Z"):
             raw = raw[:-1] + "+00:00"
         dt = datetime.fromisoformat(raw)
-        return dt.replace(tzinfo=None) if dt.tzinfo else dt
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
     except ValueError:
         return None
 

@@ -302,3 +302,59 @@ def test_optimistic_locking_title_questions_force_and_header(app, make_user, log
     )
     assert force_res.status_code == 200
     assert force_res.get_json()["questionnaire"]["title"] == "Forced Title"
+
+
+def test_optimistic_lock_normalizes_timezone_offsets(make_user, login_client):
+    from datetime import datetime, timedelta, timezone
+
+    alice = make_user(full_name="Alice TZ", email="alice.tz@example.com")
+    c = login_client(alice["email"], alice["password"])
+
+    created = c.post(
+        "/api/questionnaires",
+        json={
+            "title": "TZ Lock Deck",
+            "category": "custom",
+            "status": "draft",
+            "questions": [
+                {
+                    "question_text": "Feeling steady?",
+                    "question_type": "likert",
+                    "is_required": True,
+                    "options_json": {
+                        "min": 1,
+                        "max": 5,
+                        "labels": ["Low", "High"],
+                        "emotion_tag": "calm",
+                        "reverse_scored": False,
+                        "weight": 1.0,
+                    },
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201
+    qnr = created.get_json()["questionnaire"]
+    qid = qnr["questionnaire_id"]
+    t0_utc = datetime.fromisoformat(qnr["updated_at"]).replace(tzinfo=timezone.utc)
+    t0_plus5 = t0_utc.astimezone(timezone(timedelta(hours=5))).isoformat()
+
+    same_instant = c.put(
+        f"/api/questionnaires/{qid}",
+        json={"title": "TZ Lock Deck", "expected_updated_at": t0_plus5},
+    )
+    assert same_instant.status_code == 200
+
+    t0_z = t0_utc.isoformat().replace("+00:00", "Z")
+    same_z = c.put(
+        f"/api/questionnaires/{qid}",
+        json={"title": "TZ Lock Deck Updated", "expected_updated_at": t0_z},
+    )
+    assert same_z.status_code == 200
+
+    wrong_offset_dt = (t0_utc + timedelta(hours=5)).isoformat().replace("+00:00", "Z")
+    mismatch = c.put(
+        f"/api/questionnaires/{qid}",
+        json={"title": "Should Conflict", "expected_updated_at": wrong_offset_dt},
+    )
+    assert mismatch.status_code == 409

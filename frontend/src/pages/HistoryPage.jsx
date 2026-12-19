@@ -235,6 +235,19 @@ export default function HistoryPage() {
                         {conf != null && (
                           <span className="text-xs font-extrabold text-[#7A6F64]">{conf}%</span>
                         )}
+                        {row.is_near_tie && (
+                          <span
+                            title="Top two emotion scores are within 3% of each other"
+                            style={
+                              isDark
+                                ? { backgroundColor: "#3a2d1b", borderColor: "#785322", color: "#fcd9a0" }
+                                : { backgroundColor: "#fff8e8", borderColor: "#e6c37a", color: "#7a4b0b" }
+                            }
+                            className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold"
+                          >
+                            Split signal
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 text-xs font-bold text-[#7A6F64]">
                         {row.date || row.created_at || ""}
