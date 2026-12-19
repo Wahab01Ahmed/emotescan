@@ -7,6 +7,8 @@ from app.models import Answer, Question, Questionnaire, Response
 from app.routes.auth import login_required
 from app.services.emotion_service import CORE_EMOTIONS
 
+from app.models import utc_now
+
 questionnaires_bp = Blueprint("questionnaires", __name__, url_prefix="/api/questionnaires")
 
 VALID_STATUSES = {"draft", "active", "archived"}
@@ -473,6 +475,7 @@ def update_questionnaire(questionnaire_id):
                             order_index=cq["order_index"],
                         )
                     )
+            qnr.updated_at = utc_now()
             db.session.commit()
         except Exception:
             db.session.rollback()
