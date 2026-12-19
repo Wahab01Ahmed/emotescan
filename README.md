@@ -70,7 +70,7 @@ EmoteScan is a full-stack emotion self-reflection web application built with **F
 ## Testing & Verification
 
 ```zsh
-# Backend test suite (21 tests: auth lifecycle, RBAC isolation, CRUD, locked questions, rollback, ML engine)
+# Backend test suite (25 tests: auth lifecycle, RBAC isolation, CRUD, locked questions, optimistic locking, timezone offsets, rollback, answers validation, is_near_tie, ML engine)
 cd backend && .venv/bin/python -m pytest -v
 
 # Frontend production build
