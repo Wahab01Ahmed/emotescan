@@ -1,0 +1,47 @@
+[
+  {
+    "name": "negation_stress",
+    "text": "I am not calm at all today, very overwhelmed by deadlines.",
+    "expected_any": [
+      "stressed",
+      "anxious"
+    ]
+  },
+  {
+    "name": "negation_recovery",
+    "text": "I am no longer anxious, finally peaceful and steady.",
+    "expected_any": [
+      "calm",
+      "happy"
+    ]
+  },
+  {
+    "name": "sad_fatigue",
+    "text": "I feel empty, lonely, exhausted, and discouraged lately.",
+    "expected_any": [
+      "sad"
+    ]
+  },
+  {
+    "name": "happy_win",
+    "text": "I feel genuinely proud, excited, and grateful about my project.",
+    "expected_any": [
+      "happy"
+    ]
+  },
+  {
+    "name": "neutral_routine",
+    "text": "Nothing special happened today, just a typical ordinary routine.",
+    "expected_any": [
+      "neutral"
+    ]
+  },
+  {
+    "name": "anxious_uncertainty",
+    "text": "My thoughts are racing and I feel nervous and uneasy about the exam.",
+    "expected_any": [
+      "anxious",
+      "stressed"
+    ]
+  }
+]

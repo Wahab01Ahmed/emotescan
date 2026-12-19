@@ -1,0 +1,43 @@
+{
+  "model_version": "hybrid-ml-v2",
+  "trained_at": "2026-12-19T12:38:23.000108+00:00",
+  "labels": [
+    "happy",
+    "calm",
+    "neutral",
+    "sad",
+    "anxious",
+    "stressed"
+  ],
+  "feature_names": [
+    "raw_happy",
+    "raw_calm",
+    "raw_neutral",
+    "raw_sad",
+    "raw_anxious",
+    "raw_stressed",
+    "share_happy",
+    "share_calm",
+    "share_neutral",
+    "share_sad",
+    "share_anxious",
+    "share_stressed",
+    "signal_total",
+    "top_margin",
+    "entropy",
+    "valence",
+    "arousal",
+    "modality_ratio_text"
+  ],
+  "structured_model_file": "structured_model.joblib",
+  "structured_model_name": "soft_voting_ensemble",
+  "text_model_file": "text_model.joblib",
+  "text_model_name": "tfidf_logreg",
+  "fusion_weights": {
+    "structured": 0.65,
+    "text": 0.35
+  },
+  "confidence_cutoff": 0.35,
+  "margin_cutoff": 0.05,
+  "total_training_seconds": 4.68
+}

@@ -315,3 +315,174 @@ def set_analyzer(analyzer: BaseEmotionAnalyzer):
 
 def analyze_submission(questions, validated_answers):
     return get_analyzer().analyze(questions, validated_answers)
+
+
+class HybridMLAnalyzer(StructuredWeightedAnalyzer):
+    """Phase 4 offline hybrid ML analyzer fusing structured psychometric features
+    (soft_voting_ensemble) with negation-aware TF-IDF text scoring (tfidf_logreg).
+    Falls back seamlessly to StructuredWeightedAnalyzer if artifacts are missing.
+    """
+
+    model_version = "hybrid-ml-v2"
+
+    def __init__(self, artifacts_dir=None, confidence_cutoff=None, margin_cutoff=0.05):
+        super().__init__(confidence_cutoff=confidence_cutoff, margin_cutoff=margin_cutoff)
+        import json
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[3]
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+
+        self.artifacts_dir = Path(artifacts_dir) if artifacts_dir else root / "ml_engine" / "artifacts"
+        self.registry = None
+        self.structured_model = None
+        self.text_model = None
+        self.ml_ready = False
+        self._load_artifacts(json)
+
+    def _load_artifacts(self, json_mod):
+        try:
+            import joblib
+            reg_path = self.artifacts_dir / "model_registry.json"
+            if not reg_path.exists():
+                return
+            reg = json_mod.loads(reg_path.read_text(encoding="utf-8"))
+            s_path = self.artifacts_dir / reg["structured_model_file"]
+            t_path = self.artifacts_dir / reg["text_model_file"]
+            if not s_path.exists() or not t_path.exists():
+                return
+            self.structured_model = joblib.load(s_path)
+            self.text_model = joblib.load(t_path)
+            self.registry = reg
+            self.model_version = reg.get("model_version", "hybrid-ml-v2")
+            self.ml_ready = True
+        except Exception:
+            self.ml_ready = False
+
+    def analyze(self, questions, validated_answers):
+        if not self.ml_ready:
+            return super().analyze(questions, validated_answers)
+
+        import numpy as np
+        from ml_engine.features import LexiconVectorizer, build_feature_vector
+
+        started = time.perf_counter()
+        raw_scores = {emotion: 0.0 for emotion in CORE_EMOTIONS}
+        source_breakdown = {"likert": 0, "mcq": 0, "text": 0}
+        contributions = []
+        text_inputs = []
+
+        question_map = {q.question_id: q for q in questions}
+        for item in validated_answers:
+            q = question_map.get(item["question_id"])
+            if not q:
+                continue
+            opts = q.options_json if isinstance(q.options_json, dict) else {}
+            if q.question_type == "likert" and item.get("numeric_value") is not None:
+                source_breakdown["likert"] += 1
+                contributions.append(self._score_likert(q, opts, float(item["numeric_value"]), raw_scores))
+            elif q.question_type == "mcq" and item.get("answer_text"):
+                source_breakdown["mcq"] += 1
+                contributions.append(self._score_mcq(q, opts, str(item["answer_text"]), raw_scores))
+            elif q.question_type == "text" and item.get("answer_text"):
+                source_breakdown["text"] += 1
+                txt = str(item["answer_text"])
+                text_inputs.append(txt)
+                contributions.append(self._score_text(q, txt, raw_scores))
+
+        total_answers = max(1, sum(source_breakdown.values()))
+        feats = np.asarray(
+            [build_feature_vector(raw_scores, text_count=source_breakdown["text"], total_answers=total_answers)],
+            dtype=float,
+        )
+
+        def _align_proba(model, X_in):
+            p = model.predict_proba(X_in)[0]
+            out = {em: 0.0 for em in CORE_EMOTIONS}
+            for cls_lbl, prob in zip(model.classes_, p):
+                if cls_lbl in out:
+                    out[cls_lbl] = float(prob)
+            return out
+
+        struct_proba = _align_proba(self.structured_model, feats)
+        text_proba = None
+        text_weight = 0.0
+
+        if text_inputs:
+            combined_text = " ".join(text_inputs)
+            text_proba = _align_proba(self.text_model, [combined_text])
+            lex_feats = LexiconVectorizer().transform([combined_text])[0]
+            has_signal = float(lex_feats[-1]) < 0.5
+            # Dampen text weight on plain factual notes with zero affect cues
+            w_cfg = float((self.registry or {}).get("fusion_weights", {}).get("text", 0.35))
+            text_weight = w_cfg if has_signal else min(0.10, w_cfg * 0.25)
+
+        if source_breakdown["likert"] + source_breakdown["mcq"] == 0 and text_proba is not None:
+            fused = text_proba
+            struct_weight = 0.0
+            text_weight = 1.0
+        elif text_proba is not None:
+            struct_weight = 1.0 - text_weight
+            fused = {
+                em: struct_weight * struct_proba[em] + text_weight * text_proba[em]
+                for em in CORE_EMOTIONS
+            }
+        else:
+            struct_weight = 1.0
+            fused = struct_proba
+
+        total_p = sum(fused.values()) or 1.0
+        scores = {em: round(fused[em] / total_p, 4) for em in CORE_EMOTIONS}
+        ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+        top_label, top_score = ranked[0]
+        second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+
+        if top_score < self.confidence_cutoff:
+            dominant_label = "uncertain"
+            dominant_confidence = top_score
+            low_reason = "below_confidence_cutoff"
+        elif (top_score - second_score) < self.margin_cutoff and top_score < 0.50:
+            dominant_label = "uncertain"
+            dominant_confidence = top_score
+            low_reason = "ambiguous_mixed_signals"
+        else:
+            dominant_label = top_label
+            dominant_confidence = top_score
+            low_reason = None
+
+        secondary_emotions = [
+            {"label": label, "score": score}
+            for label, score in ranked
+            if score >= 0.18 and label != dominant_label
+        ][:2]
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
+
+        return {
+            "dominant_label": dominant_label,
+            "dominant_confidence": round(float(dominant_confidence), 4),
+            "scores": scores,
+            "model_version": self.model_version,
+            "inference_ms": elapsed_ms,
+            "meta": {
+                "model_version": self.model_version,
+                "dominant_label": dominant_label,
+                "confidence_cutoff": self.confidence_cutoff,
+                "margin_cutoff": self.margin_cutoff,
+                "low_confidence_reason": low_reason,
+                "secondary_emotions": secondary_emotions,
+                "source_breakdown": source_breakdown,
+                "fusion_weights": {"structured": round(struct_weight, 3), "text": round(text_weight, 3)},
+                "insight": INSIGHT_MESSAGES.get(dominant_label, INSIGHT_MESSAGES["uncertain"]),
+                "disclaimer": (
+                    "EmoteScan provides self-reflection feedback only and is not a clinical "
+                    "or medical diagnostic tool."
+                ),
+                "contributions": contributions,
+            },
+        }
+
+
+_analyzer = HybridMLAnalyzer()
