@@ -24,3 +24,5 @@ frontend/.vite/
 # ML generated data & binary artifacts (keep scripts & reports tracked)
 ml_engine/data/*.csv
 ml_engine/artifacts/*.joblib
+!ml_engine/artifacts/structured_model.joblib
+!ml_engine/artifacts/text_model.joblib
