@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/dist/
+ml_engine/*.pkl
+ml_engine/*.joblib
+ml_engine/*.onnx
+ml_engine/*.bin
+.DS_Store
+.vscode/
+.idea/
