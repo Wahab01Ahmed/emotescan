@@ -15,3 +15,12 @@ ml_engine/*.bin
 .DS_Store
 .vscode/
 .idea/
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/.vite/
+*.local
+
+# ML generated data & binary artifacts (keep scripts & reports tracked)
+ml_engine/data/*.csv
+ml_engine/artifacts/*.joblib

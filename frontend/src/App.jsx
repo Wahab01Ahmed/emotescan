@@ -3,7 +3,11 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
-import ComingSoonPage from "./pages/ComingSoonPage";
+import QuestionnairesPage from "./pages/QuestionnairesPage";
+import QuestionnaireBuilderPage from "./pages/QuestionnaireBuilderPage";
+import TakeQuestionnairePage from "./pages/TakeQuestionnairePage";
+import ResultPage from "./pages/ResultPage";
+import HistoryPage from "./pages/HistoryPage";
 
 export default function App() {
   return (
@@ -12,6 +16,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+
         <Route
           path="/dashboard"
           element={
@@ -24,11 +29,39 @@ export default function App() {
           path="/questionnaires"
           element={
             <ProtectedRoute>
-              <ComingSoonPage
-                title="Custom Questionnaire Builder & Submissions"
-                phase="Phase 3 — Next Step"
-                description="Creating, editing, deleting, and submitting Likert/MCQ/text questionnaires will be wired up here next."
-              />
+              <QuestionnairesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/questionnaires/new"
+          element={
+            <ProtectedRoute>
+              <QuestionnaireBuilderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/questionnaires/:id/edit"
+          element={
+            <ProtectedRoute>
+              <QuestionnaireBuilderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/questionnaires/:id/take"
+          element={
+            <ProtectedRoute>
+              <TakeQuestionnairePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/results/:responseId"
+          element={
+            <ProtectedRoute>
+              <ResultPage />
             </ProtectedRoute>
           }
         />
@@ -36,11 +69,7 @@ export default function App() {
           path="/history"
           element={
             <ProtectedRoute>
-              <ComingSoonPage
-                title="Emotion History & Trends"
-                phase="Phase 4"
-                description="Past submissions, confidence breakdowns, and trend charts powered by the hybrid ML engine will appear here."
-              />
+              <HistoryPage />
             </ProtectedRoute>
           }
         />
