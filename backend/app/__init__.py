@@ -25,9 +25,13 @@ def create_app(config_class=Config):
     from app import models
     from app.routes.auth import auth_bp
     from app.routes.dashboard import dashboard_bp
+    from app.routes.questionnaires import questionnaires_bp
+    from app.routes.responses import responses_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(questionnaires_bp)
+    app.register_blueprint(responses_bp)
 
     @app.get("/api/health")
     def health_check():

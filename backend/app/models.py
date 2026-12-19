@@ -36,6 +36,7 @@ class Questionnaire(db.Model):
     )
     title = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text, nullable=True)
+    category = db.Column(db.String(60), nullable=True, default="custom")
     status = db.Column(
         db.Enum("draft", "active", "archived", name="questionnaire_status", native_enum=False),
         nullable=False,
@@ -43,6 +44,7 @@ class Questionnaire(db.Model):
     )
     is_template = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+    updated_at = db.Column(db.DateTime, nullable=True, default=utc_now, onupdate=utc_now)
 
     owner = db.relationship("User", back_populates="questionnaires")
     questions = db.relationship(
@@ -102,6 +104,9 @@ class Response(db.Model):
         index=True,
     )
     submitted_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+    inference_ms = db.Column(db.Float, nullable=True)
+    is_custom_snapshot = db.Column(db.Boolean, nullable=True, default=True)
+    analysis_meta_json = db.Column(db.JSON, nullable=True)
 
     questionnaire = db.relationship("Questionnaire", back_populates="responses")
     user = db.relationship("User", back_populates="responses")
@@ -156,7 +161,7 @@ class EmotionResult(db.Model):
     emotion_label = db.Column(db.String(50), nullable=False)
     confidence_score = db.Column(db.Float, nullable=False)
     is_dominant = db.Column(db.Boolean, nullable=False, default=False)
-    model_version = db.Column(db.String(50), nullable=False, default="stub-v0")
+    model_version = db.Column(db.String(50), nullable=False, default="weighted-lexicon-v1")
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
     response = db.relationship("Response", back_populates="emotion_results")
