@@ -38,9 +38,22 @@ def login_required(fn):
     return wrapper
 
 
+def _parse_json_object(req):
+    import json
+    payload = req.get_json(silent=True)
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except Exception:
+            return None
+    return payload if isinstance(payload, dict) else None
+
+
 @auth_bp.post("/register")
 def register():
-    data = request.get_json(silent=True) or {}
+    data = _parse_json_object(request)
+    if data is None:
+        return jsonify({"error": "Invalid JSON object payload."}), 400
     full_name = str(data.get("full_name", "")).strip()
     email = str(data.get("email", "")).strip().lower()
     password = data.get("password")
@@ -87,7 +100,9 @@ def register():
 
 @auth_bp.post("/login")
 def login():
-    data = request.get_json(silent=True) or {}
+    data = _parse_json_object(request)
+    if data is None:
+        return jsonify({"error": "Invalid JSON object payload."}), 400
     email = str(data.get("email", "")).strip().lower()
     password = data.get("password")
 
