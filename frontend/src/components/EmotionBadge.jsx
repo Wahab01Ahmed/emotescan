@@ -30,7 +30,7 @@ export function ScoreBar({ label, score, isDominant = false }) {
   return (
     <div className="group">
       <div className="mb-1.5 flex items-center justify-between text-xs">
-        <span className={`inline-flex items-center gap-2 font-semibold ${isDominant ? "text-slate-900" : "text-slate-600"}`}>
+        <span className={`inline-flex items-center gap-2 font-semibold ${isDominant ? "text-slate-900 dark:text-[#faf6f0]" : "text-slate-600 dark:text-[#d6c9bc]"}`}>
           <span className={`h-2 w-2 rounded-full ${meta.dot} ${isDominant ? "ring-2 ring-offset-1 ring-slate-200" : "opacity-80"}`} />
           {meta.label}
           {isDominant && (
@@ -41,13 +41,13 @@ export function ScoreBar({ label, score, isDominant = false }) {
         </span>
         <span
           className={`tabular-nums font-semibold ${
-            isDominant ? "text-slate-900" : isTrace ? "text-slate-400" : "text-slate-600"
+            isDominant ? "text-slate-900 dark:text-[#faf6f0]" : isTrace ? "text-slate-400 dark:text-[#9c9084]" : "text-slate-600 dark:text-[#d6c9bc]"
           }`}
         >
           {pct.toFixed(1)}%
         </span>
       </div>
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/70">
+      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#2a241f] ring-1 ring-inset ring-slate-200/70 dark:ring-[#3a322b]">
         <div
           className={`h-full rounded-full transition-all duration-500 ease-out ${meta.bar} ${
             isDominant ? "opacity-100 shadow-sm" : isTrace ? "opacity-55" : "opacity-85"
