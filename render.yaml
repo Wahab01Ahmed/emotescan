@@ -2,11 +2,13 @@ databases:
   - name: emotescan-db
     databaseName: emotescan_db
     user: emotescan_user
+    plan: free
 
 services:
   - type: web
     name: emotescan
     runtime: python
+    plan: free
     buildCommand: npm --prefix frontend ci --include=dev && npm --prefix frontend run build && pip install -r backend/requirements.txt
     startCommand: cd backend && flask --app run.py db upgrade && python seed.py && exec gunicorn run:app --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 120
     healthCheckPath: /api/health
