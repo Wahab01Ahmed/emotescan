@@ -1,16 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Loader2, Send, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, RotateCcw, Send, ShieldCheck } from "lucide-react";
 import AppShell from "../components/AppShell";
 import { apiRequest } from "../api";
+
+function isAnswered(q, entry) {
+  if (!q || !entry) return false;
+  if (q.question_type === "likert") {
+    return entry.numeric_value !== undefined && entry.numeric_value !== null && entry.numeric_value !== "";
+  }
+  return String(entry.answer_text || "").trim().length > 0;
+}
 
 export default function TakeQuestionnairePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const draftKey = `emotescan_draft_${id}`;
 
   const [questionnaire, setQuestionnaire] = useState(null);
   const [answers, setAnswers] = useState({});
   const [step, setStep] = useState(0);
+  const [draftRestored, setDraftRestored] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -20,7 +30,28 @@ export default function TakeQuestionnairePage() {
     (async () => {
       try {
         const res = await apiRequest(`/api/questionnaires/${id}`);
-        if (active) setQuestionnaire(res.questionnaire);
+        if (!active) return;
+        const qnr = res.questionnaire;
+        setQuestionnaire(qnr);
+
+        try {
+          const savedRaw = localStorage.getItem(draftKey);
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw);
+            const qCount = qnr?.questions?.length || 0;
+            if (saved && typeof saved === "object" && saved.answers && typeof saved.answers === "object") {
+              setAnswers(saved.answers);
+              if (Number.isInteger(saved.step) && saved.step >= 0 && saved.step < qCount) {
+                setStep(saved.step);
+              }
+              if (Object.keys(saved.answers).length > 0) {
+                setDraftRestored(true);
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed draft storage
+        }
       } catch (err) {
         if (active) setError(err.message || "Could not load check-in.");
       } finally {
@@ -30,22 +61,69 @@ export default function TakeQuestionnairePage() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, draftKey]);
+
+  useEffect(() => {
+    if (!questionnaire || loading) return;
+    if (Object.keys(answers).length === 0) return;
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ answers, step }));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [answers, step, questionnaire, loading, draftKey]);
 
   const questions = questionnaire?.questions || [];
   const currentQ = questions[step];
-  const progress = questions.length ? ((step + 1) / questions.length) * 100 : 0;
+  const currentSection = currentQ?.options_json?.section || "";
+  const answeredCount = useMemo(
+    () => questions.filter((q) => isAnswered(q, answers[q.question_id])).length,
+    [questions, answers]
+  );
+  const progress = questions.length ? (answeredCount / questions.length) * 100 : 0;
 
   const setAnswer = (questionId, patch) => {
+    setError("");
     setAnswers((prev) => ({
       ...prev,
       [questionId]: { ...(prev[questionId] || {}), ...patch },
     }));
   };
 
+  const handleResetDraft = () => {
+    setAnswers({});
+    setStep(0);
+    setDraftRestored(false);
+    setError("");
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleNext = () => {
+    if (currentQ?.is_required && !isAnswered(currentQ, answers[currentQ.question_id])) {
+      setError("Please answer this required question before continuing.");
+      return;
+    }
+    setError("");
+    setStep((s) => Math.min(questions.length - 1, s + 1));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!questionnaire || questionnaire.status !== "active") return;
+
+    const firstMissingIdx = questions.findIndex(
+      (q) => q.is_required && !isAnswered(q, answers[q.question_id])
+    );
+    if (firstMissingIdx !== -1) {
+      setStep(firstMissingIdx);
+      setError(`Question ${firstMissingIdx + 1} is required before submitting.`);
+      return;
+    }
+
     setError("");
     setSubmitting(true);
 
@@ -68,6 +146,11 @@ export default function TakeQuestionnairePage() {
         method: "POST",
         body: JSON.stringify({ answers: payloadAnswers }),
       });
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // Ignore
+      }
       const responseId = res?.result?.response_id ?? res?.response_id;
       navigate(`/results/${responseId}`, { replace: true });
     } catch (err) {
@@ -81,7 +164,7 @@ export default function TakeQuestionnairePage() {
       title={questionnaire?.title || "Check-in"}
       subtitle={
         questions.length
-          ? `Step ${Math.min(step + 1, questions.length)} of ${questions.length}`
+          ? `Question ${Math.min(step + 1, questions.length)} of ${questions.length} · ${answeredCount} answered`
           : "One prompt at a time"
       }
     >
@@ -92,19 +175,64 @@ export default function TakeQuestionnairePage() {
           {error || "Check-in not found."}
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="mx-auto max-w-2xl space-y-6">
-          {/* Progress Bar */}
-          <div className="card-tactile p-4">
-            <div className="flex items-center justify-between text-xs font-extrabold text-[#6E6358] mb-2">
-              <span>Progress</span>
-              <span>{Math.round(progress)}%</span>
+        <form onSubmit={handleSubmit} className="mx-auto max-w-2xl space-y-5">
+          {/* Progress Bar & Navigator */}
+          <div className="card-tactile p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-[#6E6358]">
+              <span>
+                {answeredCount} / {questions.length} answered
+                {draftRestored ? " · Draft restored" : ""}
+              </span>
+              <div className="flex items-center gap-3">
+                {answeredCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetDraft}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7A6F64] hover:text-coral transition-colors"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset
+                  </button>
+                )}
+                <span>{Math.round(progress)}%</span>
+              </div>
             </div>
+
             <div className="h-3.5 w-full rounded-full bg-sand border border-line overflow-hidden">
               <div
                 className="h-full rounded-full bg-coral transition-all duration-300"
                 style={{ width: `${progress}%` }}
               />
             </div>
+
+            {questions.length > 6 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {questions.map((q, idx) => {
+                  const done = isAnswered(q, answers[q.question_id]);
+                  const active = idx === step;
+                  return (
+                    <button
+                      key={q.question_id}
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setStep(idx);
+                      }}
+                      title={`Question ${idx + 1}${q.is_required ? " (required)" : " (optional)"}`}
+                      className={`h-7 min-w-[28px] rounded-lg border px-1.5 text-[11px] font-extrabold transition-all ${
+                        active
+                          ? "border-coral-dark bg-coral text-white scale-105"
+                          : done
+                          ? "border-skybrand bg-skybrand-soft text-skybrand-dark"
+                          : "border-line bg-sand text-[#7A6F64] hover:border-skybrand"
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {error && (
@@ -115,13 +243,22 @@ export default function TakeQuestionnairePage() {
 
           {currentQ && (
             <section key={currentQ.question_id} className="card-tactile p-6 sm:p-8 animate-pop-in space-y-6">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {currentSection && (
+                  <span className="rounded-full bg-sand border border-line px-3 py-1 font-display text-xs font-semibold text-ink">
+                    {currentSection}
+                  </span>
+                )}
                 <span className="rounded-full bg-skybrand-soft px-3 py-1 font-display text-xs font-semibold text-skybrand-dark">
                   {currentQ.question_type.toUpperCase()}
                 </span>
-                {currentQ.is_required && (
+                {currentQ.is_required ? (
                   <span className="rounded-full bg-amberbrand-soft px-2.5 py-1 text-[11px] font-extrabold text-[#8C5A00]">
                     Required
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-sand px-2.5 py-1 text-[11px] font-extrabold text-[#7A6F64]">
+                    Optional
                   </span>
                 )}
               </div>
@@ -177,7 +314,7 @@ export default function TakeQuestionnairePage() {
                           key={label}
                           type="button"
                           onClick={() => setAnswer(currentQ.question_id, { answer_text: label })}
-                          className={`tile-choice flex items-center justify-between font-bold ${
+                          className={`tile-choice flex items-center justify-between gap-3 text-left font-bold ${
                             selected ? "tile-choice-selected" : ""
                           }`}
                         >
@@ -215,7 +352,10 @@ export default function TakeQuestionnairePage() {
                 <button
                   type="button"
                   disabled={step === 0}
-                  onClick={() => setStep((s) => Math.max(0, s - 1))}
+                  onClick={() => {
+                    setError("");
+                    setStep((s) => Math.max(0, s - 1));
+                  }}
                   className="btn-surface px-4 py-2.5 text-xs sm:text-sm"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -225,7 +365,7 @@ export default function TakeQuestionnairePage() {
                 {step < questions.length - 1 ? (
                   <button
                     type="button"
-                    onClick={() => setStep((s) => Math.min(questions.length - 1, s + 1))}
+                    onClick={handleNext}
                     className="btn-sky px-5 py-2.5 text-xs sm:text-sm"
                   >
                     Next
@@ -256,7 +396,7 @@ export default function TakeQuestionnairePage() {
 
           <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#7A6F64]">
             <ShieldCheck className="h-4 w-4 text-coral shrink-0" />
-            Saved atomically and analyzed locally. Never shared with third parties.
+            Draft auto-saved in your browser. Analyzed locally and never shared.
           </div>
         </form>
       )}

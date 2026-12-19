@@ -358,3 +358,116 @@ def test_optimistic_lock_normalizes_timezone_offsets(make_user, login_client):
         json={"title": "Should Conflict", "expected_updated_at": wrong_offset_dt},
     )
     assert mismatch.status_code == 409
+
+
+def test_deep_30q_template_balance_and_submission(app, make_user, login_client):
+    import ast
+    from collections import Counter
+    from pathlib import Path
+    from app import db
+    from app.models import Questionnaire
+    from app.services.emotion_service import CORE_EMOTIONS, analyze_submission
+
+    seed_file = Path(__file__).resolve().parents[1] / "seed.py"
+    tree = ast.parse(seed_file.read_text(encoding="utf-8"))
+    templates = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "templates":
+                    templates = ast.literal_eval(node.value)
+                    break
+        if templates is not None:
+            break
+
+    assert templates is not None, "Could not locate templates literal in seed.py"
+    tpl = next(
+        (t for t in templates if t["title"] == "Deep Emotional Profile (30-Question)"),
+        None,
+    )
+    assert tpl is not None
+    assert tpl["category"] == "wellbeing"
+    qs = tpl["questions"]
+    assert len(qs) == 30
+
+    types = Counter(q["question_type"] for q in qs)
+    assert dict(types) == {"likert": 18, "mcq": 8, "text": 4}
+
+    likert_tags = Counter(
+        q["options_json"]["emotion_tag"] for q in qs if q["question_type"] == "likert"
+    )
+    assert all(likert_tags[em] == 3 for em in CORE_EMOTIONS)
+
+    for q in qs:
+        assert q["options_json"].get("section")
+        if q["question_type"] == "mcq":
+            choice_tags = {c["emotion_tag"] for c in q["options_json"]["choices"]}
+            assert choice_tags == set(CORE_EMOTIONS)
+
+    text_qs = [q for q in qs if q["question_type"] == "text"]
+    assert sum(1 for q in text_qs if q.get("is_required", True)) == 2
+    assert sum(1 for q in text_qs if not q.get("is_required", True)) == 2
+
+    admin = make_user(full_name="Seed Admin", email="seed.admin@example.com", role="admin")
+    c = login_client(admin["email"], admin["password"])
+    created = c.post(
+        "/api/questionnaires",
+        json={
+            "title": tpl["title"],
+            "description": tpl["description"],
+            "category": tpl["category"],
+            "status": "active",
+            "questions": [
+                {
+                    "question_text": q["question_text"],
+                    "question_type": q["question_type"],
+                    "is_required": q.get("is_required", True),
+                    "options_json": q["options_json"],
+                }
+                for q in qs
+            ],
+        },
+    )
+    assert created.status_code == 201, created.get_json()
+    qnr_data = created.get_json()["questionnaire"]
+    qid = qnr_data["questionnaire_id"]
+    api_qs = qnr_data["questions"]
+
+    # Skipping required text prompts is rejected (400)
+    missing_req = [
+        {"question_id": q["question_id"], "numeric_value": 3}
+        if q["question_type"] == "likert"
+        else {"question_id": q["question_id"], "answer_text": q["options_json"]["choices"][0]["label"]}
+        for q in api_qs
+        if q["question_type"] != "text"
+    ]
+    assert c.post(f"/api/questionnaires/{qid}/responses", json={"answers": missing_req}).status_code == 400
+
+    # Answering all 28 required items while skipping the 2 optional text prompts succeeds (201)
+    req_only = list(missing_req) + [
+        {"question_id": q["question_id"], "answer_text": "Feeling steady and grounded today."}
+        for q in api_qs
+        if q["question_type"] == "text" and q["is_required"]
+    ]
+    ok_res = c.post(f"/api/questionnaires/{qid}/responses", json={"answers": req_only})
+    assert ok_res.status_code == 201, ok_res.get_json()
+
+    # Pure profiles across all 6 core emotions resolve to the expected dominant label
+    with app.app_context():
+        orm_qnr = db.session.get(Questionnaire, qid)
+        for target in CORE_EMOTIONS:
+            ans = []
+            for q in orm_qnr.questions:
+                opts = q.options_json or {}
+                if q.question_type == "likert":
+                    val = (
+                        (1 if opts.get("reverse_scored") else 5)
+                        if opts.get("emotion_tag") == target
+                        else (5 if opts.get("reverse_scored") else 1)
+                    )
+                    ans.append({"question_id": q.question_id, "numeric_value": val})
+                elif q.question_type == "mcq":
+                    label = next(ch["label"] for ch in opts["choices"] if ch["emotion_tag"] == target)
+                    ans.append({"question_id": q.question_id, "answer_text": label})
+            result = analyze_submission(orm_qnr.questions, ans)
+            assert result["dominant_label"] == target
