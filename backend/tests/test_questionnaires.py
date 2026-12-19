@@ -1,0 +1,183 @@
+from conftest import sample_questions_payload
+
+
+def _create_custom(client, title="My Custom Check-in", status="active", questions=None):
+    return client.post(
+        "/api/questionnaires",
+        json={
+            "title": title,
+            "description": "Custom test description",
+            "category": "custom",
+            "status": status,
+            "is_template": True,  # must be ignored server-side
+            "questions": sample_questions_payload() if questions is None else questions,
+        },
+    )
+
+
+def test_questionnaire_crud_and_validation(make_user, login_client):
+    u = make_user()
+    c = login_client(u["email"], u["password"])
+
+    # Invalid payloads
+    assert c.post("/api/questionnaires", json={"title": "", "questions": sample_questions_payload()}).status_code == 400
+    assert c.post("/api/questionnaires", json={"title": "No Qs", "questions": []}).status_code == 400
+    assert c.post("/api/questionnaires", json={"title": "Bad Status", "status": "published", "questions": sample_questions_payload()}).status_code == 400
+
+    bad_mcq = [
+        {
+            "question_text": "Dup choices?",
+            "question_type": "mcq",
+            "options_json": {
+                "choices": [
+                    {"label": "Same", "emotion_tag": "calm"},
+                    {"label": "same", "emotion_tag": "sad"},
+                ]
+            },
+        }
+    ]
+    assert _create_custom(c, title="Dup MCQ", questions=bad_mcq).status_code == 400
+
+    bad_likert = [
+        {
+            "question_text": "Invalid range?",
+            "question_type": "likert",
+            "options_json": {"min": 5, "max": 2, "emotion_tag": "calm"},
+        }
+    ]
+    assert _create_custom(c, title="Bad Likert", questions=bad_likert).status_code == 400
+
+    bad_tag = [
+        {
+            "question_text": "Invalid tag?",
+            "question_type": "likert",
+            "options_json": {"min": 1, "max": 5, "emotion_tag": "ecstatic"},
+        }
+    ]
+    assert _create_custom(c, title="Bad Tag", questions=bad_tag).status_code == 400
+
+    # Valid create (forces is_template=False)
+    created = _create_custom(c, title="Weekly Study Stress")
+    assert created.status_code == 201
+    qnr = created.get_json()["questionnaire"]
+    assert qnr["is_template"] is False
+    assert qnr["can_edit"] is True
+    assert len(qnr["questions"]) == 3
+    qid = qnr["questionnaire_id"]
+
+    # Read + list search filter
+    fetched = c.get(f"/api/questionnaires/{qid}")
+    assert fetched.status_code == 200
+    assert fetched.get_json()["questionnaire"]["title"] == "Weekly Study Stress"
+
+    listed = c.get("/api/questionnaires?scope=custom&q=study")
+    assert listed.status_code == 200
+    assert [q["questionnaire_id"] for q in listed.get_json()["questionnaires"]] == [qid]
+
+    # Update title and status
+    updated = c.put(f"/api/questionnaires/{qid}", json={"title": "Renamed Study Stress", "status": "archived"})
+    assert updated.status_code == 200
+    assert updated.get_json()["questionnaire"]["title"] == "Renamed Study Stress"
+    assert updated.get_json()["questionnaire"]["status"] == "archived"
+
+    # Delete
+    deleted = c.delete(f"/api/questionnaires/{qid}")
+    assert deleted.status_code == 200
+    assert c.get(f"/api/questionnaires/{qid}").status_code == 404
+
+
+def test_rbac_user_isolation_and_template_protection(make_user, login_client, make_template):
+    admin = make_user(full_name="Admin", email="admin@example.com", role="admin")
+    alice = make_user(full_name="Alice", email="alice@example.com", role="user")
+    bob = make_user(full_name="Bob", email="bob@example.com", role="user")
+
+    admin_c = login_client(admin["email"], admin["password"])
+    alice_c = login_client(alice["email"], alice["password"])
+    bob_c = login_client(bob["email"], bob["password"])
+
+    active_tpl_id = make_template(admin["user_id"], title="Active Template", status="active")
+    draft_tpl_id = make_template(admin["user_id"], title="Hidden Draft Template", status="draft")
+
+    alice_q_id = _create_custom(alice_c, title="Alice Private Form").get_json()["questionnaire"]["questionnaire_id"]
+
+    # Bob cannot see Alice's private form or draft template, only active template
+    bob_list = bob_c.get("/api/questionnaires").get_json()["questionnaires"]
+    bob_ids = {q["questionnaire_id"] for q in bob_list}
+    assert active_tpl_id in bob_ids
+    assert draft_tpl_id not in bob_ids
+    assert alice_q_id not in bob_ids
+
+    # Bob blocked from viewing, editing, deleting, cloning Alice's form
+    assert bob_c.get(f"/api/questionnaires/{alice_q_id}").status_code == 403
+    assert bob_c.put(f"/api/questionnaires/{alice_q_id}", json={"title": "Hacked"}).status_code == 403
+    assert bob_c.delete(f"/api/questionnaires/{alice_q_id}").status_code == 403
+    assert bob_c.post(f"/api/questionnaires/{alice_q_id}/clone").status_code == 403
+
+    # Alice can view and clone active template, but cannot edit or delete it
+    assert alice_c.get(f"/api/questionnaires/{active_tpl_id}").status_code == 200
+    assert alice_c.put(f"/api/questionnaires/{active_tpl_id}", json={"title": "Tamper"}).status_code == 403
+    assert alice_c.delete(f"/api/questionnaires/{active_tpl_id}").status_code == 403
+
+    cloned = alice_c.post(f"/api/questionnaires/{active_tpl_id}/clone")
+    assert cloned.status_code == 201
+    clone_q = cloned.get_json()["questionnaire"]
+    assert clone_q["is_template"] is False
+    assert clone_q["status"] == "draft"
+    assert clone_q["title"] == "Active Template (Custom Copy)"
+
+    # Admin with scope=admin_all sees everything and can edit Alice's questionnaire
+    admin_ids = {
+        q["questionnaire_id"]
+        for q in admin_c.get("/api/questionnaires?scope=admin_all").get_json()["questionnaires"]
+    }
+    assert {active_tpl_id, draft_tpl_id, alice_q_id}.issubset(admin_ids)
+    assert admin_c.put(f"/api/questionnaires/{alice_q_id}", json={"title": "Admin Updated"}).status_code == 200
+
+
+def test_locked_questions_cannot_be_deleted_after_responses(make_user, login_client):
+    u = make_user()
+    c = login_client(u["email"], u["password"])
+
+    qnr = _create_custom(c, title="Locked Form").get_json()["questionnaire"]
+    qid = qnr["questionnaire_id"]
+    q_lik, q_mcq, q_txt = qnr["questions"]
+
+    # Submit response covering the two required questions (q_lik, q_mcq)
+    sub = c.post(
+        f"/api/questionnaires/{qid}/responses",
+        json={
+            "answers": [
+                {"question_id": q_lik["question_id"], "numeric_value": 4},
+                {"question_id": q_mcq["question_id"], "answer_text": "Overloaded"},
+            ]
+        },
+    )
+    assert sub.status_code == 201
+
+    # Verify answered flags
+    fetched = c.get(f"/api/questionnaires/{qid}").get_json()["questionnaire"]["questions"]
+    flag_map = {q["question_id"]: q["has_answers"] for q in fetched}
+    assert flag_map[q_lik["question_id"]] is True
+    assert flag_map[q_mcq["question_id"]] is True
+    assert flag_map[q_txt["question_id"]] is False
+
+    # Deleting an answered question is blocked (409)
+    blocked = c.put(f"/api/questionnaires/{qid}", json={"questions": [q_lik, q_txt]})
+    assert blocked.status_code == 409
+    assert "Cannot delete questions" in blocked.get_json()["error"]
+
+    # Keeping answered questions while deleting unanswered q_txt succeeds (200)
+    ok_remove_unanswered = c.put(f"/api/questionnaires/{qid}", json={"questions": [q_lik, q_mcq]})
+    assert ok_remove_unanswered.status_code == 200
+    assert len(ok_remove_unanswered.get_json()["questionnaire"]["questions"]) == 2
+
+    # Adding a new question alongside answered ones succeeds (200)
+    new_q = {
+        "question_text": "Extra note?",
+        "question_type": "text",
+        "is_required": False,
+        "options_json": {"max_length": 150},
+    }
+    ok_add = c.put(f"/api/questionnaires/{qid}", json={"questions": [q_lik, q_mcq, new_q]})
+    assert ok_add.status_code == 200
+    assert len(ok_add.get_json()["questionnaire"]["questions"]) == 3
