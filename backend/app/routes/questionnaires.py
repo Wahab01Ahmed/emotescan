@@ -341,6 +341,19 @@ def get_questionnaire(questionnaire_id):
     ), 200
 
 
+def _parse_iso_dt(value):
+    if not value:
+        return None
+    try:
+        raw = str(value).strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw)
+        return dt.replace(tzinfo=None) if dt.tzinfo else dt
+    except ValueError:
+        return None
+
+
 @questionnaires_bp.put("/<int:questionnaire_id>")
 @login_required
 def update_questionnaire(questionnaire_id):
@@ -352,6 +365,26 @@ def update_questionnaire(questionnaire_id):
         return jsonify({"error": "You do not have permission to edit this questionnaire."}), 403
 
     data = request.get_json(silent=True) or {}
+
+    expected_raw = (
+        data.get("expected_updated_at")
+        or data.get("updated_at")
+        or request.headers.get("If-Unmodified-Since")
+    )
+    force_overwrite = bool(data.get("force", False))
+    current_dt = qnr.updated_at or qnr.created_at
+    if expected_raw and not force_overwrite and current_dt is not None:
+        expected_dt = _parse_iso_dt(expected_raw)
+        if expected_dt is None:
+            return jsonify({"error": "Invalid expected_updated_at timestamp."}), 400
+        if abs((current_dt - expected_dt).total_seconds()) > 1:
+            return jsonify(
+                {
+                    "error": "conflict",
+                    "message": "This questionnaire was modified elsewhere. Reload before saving.",
+                    "current_updated_at": current_dt.isoformat(),
+                }
+            ), 409
 
     if "title" in data:
         title = str(data.get("title", "")).strip()

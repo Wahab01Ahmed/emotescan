@@ -35,6 +35,12 @@ def _serialize_response_summary(resp):
         "model_version": dominant.model_version if dominant else None,
         "inference_ms": resp.inference_ms,
         "scores": scores,
+        "is_near_tie": (
+            len(scores) >= 2
+            and (lambda vals: vals[0] > 0 and (vals[0] - vals[1]) <= 0.03)(
+                sorted(scores.values(), reverse=True)
+            )
+        ),
     }
 
 

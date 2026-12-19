@@ -109,8 +109,31 @@ export const STATUS_META = {
   },
 };
 
+const EMOTION_ALIASES = {
+  joy: "happy",
+  happy: "happy",
+  happiness: "happy",
+  calm: "calm",
+  relaxed: "calm",
+  neutral: "neutral",
+  sad: "sad",
+  sadness: "sad",
+  depressed: "sad",
+  anxiety: "anxious",
+  anxious: "anxious",
+  worry: "anxious",
+  stress: "stressed",
+  stressed: "stressed",
+  burnout: "stressed",
+  anger: "stressed",
+  angry: "stressed",
+  uncertain: "uncertain",
+  pending: "pending",
+};
+
 export function getEmotionMeta(label) {
-  const key = String(label || "pending").toLowerCase();
+  const raw = String(label || "pending").trim().toLowerCase();
+  const key = EMOTION_ALIASES[raw] || raw;
   return EMOTION_META[key] || EMOTION_META.neutral;
 }
 

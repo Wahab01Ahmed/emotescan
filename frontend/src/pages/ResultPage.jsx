@@ -59,43 +59,91 @@ export default function ResultPage() {
     }
   };
 
-  const rawScores = result?.scores_json || result?.emotion_scores || result?.probabilities || {};
-  const dominant = String(result?.dominant_emotion || result?.emotion_label || "neutral").toLowerCase();
-  const meta = getEmotionMeta(dominant);
+  const rawConfidence = result?.confidence_raw ?? result?.confidence;
   const confidencePct =
-    result?.confidence != null
-      ? Math.round(Number(result.confidence) <= 1 ? Number(result.confidence) * 100 : Number(result.confidence))
+    rawConfidence != null
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              Number(rawConfidence) <= 1
+                ? Number(rawConfidence) * 100
+                : Number(rawConfidence)
+            )
+          )
+        )
       : null;
 
+  const dominant = String(
+    result?.dominant_emotion || result?.emotion_label || "neutral"
+  ).toLowerCase();
+  const meta = getEmotionMeta(dominant);
+
+  const scoreCandidates = [
+    result?.emotion_scores,
+    result?.scores_json,
+    result?.scores,
+    result?.probabilities,
+    result?.breakdown,
+    result?.results,
+  ];
+  const rawScores =
+    scoreCandidates.find(
+      (obj) => obj && typeof obj === "object" && !Array.isArray(obj) && Object.keys(obj).length > 0
+    ) || {};
+
   const ALIASES = {
-    joy: "joy", happy: "joy", happiness: "joy", positive: "joy",
-    calm: "calm", relaxed: "calm", content: "calm",
-    stress: "stress", stressed: "stress", burnout: "stress",
-    anxiety: "anxiety", anxious: "anxiety", worry: "anxiety",
-    sadness: "sadness", sad: "sadness", depressed: "sadness",
-    anger: "anger", angry: "anger", irritated: "anger", frustration: "anger",
+    joy: "joy",
+    happy: "joy",
+    happiness: "joy",
+    calm: "calm",
+    relaxed: "calm",
+    stress: "stress",
+    stressed: "stress",
+    burnout: "stress",
+    anxiety: "anxiety",
+    anxious: "anxiety",
+    worry: "anxiety",
+    sadness: "sadness",
+    sad: "sadness",
+    anger: "anger",
+    angry: "anger",
     neutral: "neutral",
   };
 
-  const normalizedScores = {};
-  if (rawScores && typeof rawScores === "object" && !Array.isArray(rawScores)) {
-    for (const [k, v] of Object.entries(rawScores)) {
-      const key = ALIASES[String(k).trim().toLowerCase()] || String(k).trim().toLowerCase();
-      const num = Number(v);
-      if (!Number.isNaN(num)) {
-        const val = num > 1 ? num / 100 : num;
-        normalizedScores[key] = Math.max(normalizedScores[key] || 0, val);
-      }
+  const normalized = {};
+  for (const [k, v] of Object.entries(rawScores)) {
+    const key = ALIASES[String(k).trim().toLowerCase()] || String(k).trim().toLowerCase();
+    const num = Number(v);
+    if (!Number.isNaN(num)) {
+      const unitScore = num > 1 ? num / 100 : num;
+      normalized[key] = Math.max(normalized[key] || 0, Math.max(0, Math.min(1, unitScore)));
     }
   }
 
-  const hasAnyScore = Object.values(normalizedScores).some((v) => v > 0);
-  const sortedScores = hasAnyScore
-    ? Object.entries(normalizedScores).sort((a, b) => b[1] - a[1])
+  const orderIndex = (label) => {
+    const idx = EMOTION_ORDER.indexOf(label);
+    return idx === -1 ? EMOTION_ORDER.length : idx;
+  };
+
+  const hasScores = Object.values(normalized).some((v) => v > 0);
+  const sortedScores = hasScores
+    ? Object.entries(normalized).sort((a, b) => {
+        const diff = b[1] - a[1];
+        if (Math.abs(diff) > 1e-6) return diff;
+        return orderIndex(a[0]) - orderIndex(b[0]);
+      })
     : EMOTION_ORDER.map((label) => [
         label,
         label === dominant && confidencePct != null ? confidencePct / 100 : 0,
       ]);
+
+  const [topLabel, topScore = 0] = sortedScores[0] || [dominant, 0];
+  const [runnerUpLabel, runnerUpScore = 0] = sortedScores[1] || [null, 0];
+  const scoreGap = Math.max(0, topScore - runnerUpScore);
+  const isNearTie = hasScores && runnerUpLabel != null && scoreGap <= 0.03;
+
   const explanations = result?.explanations || result?.signals || [];
 
   return (
@@ -147,7 +195,17 @@ export default function ResultPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <h2 className="text-3xl font-bold text-ink">{meta.label}</h2>
                   <EmotionBadge label={dominant} size="md" />
+                  {isNearTie && (
+                    <span className="rounded-full border border-amberbrand/50 bg-amberbrand-soft px-2.5 py-0.5 text-[11px] font-bold text-[#7c4a00] dark:text-[#ffd985]">
+                      Split signal ({(scoreGap * 100).toFixed(1)}% gap)
+                    </span>
+                  )}
                 </div>
+                {isNearTie && runnerUpLabel && (
+                  <p className="text-xs font-semibold text-[#7A6F64] dark:text-[#c5b9ac]">
+                    Close tie between {getEmotionMeta(topLabel).label} and {getEmotionMeta(runnerUpLabel).label} — treat {meta.label} as a slight lean rather than a hard lock.
+                  </p>
+                )}
                 <p className="text-xs font-bold text-[#7A6F64]">
                   {result?.created_at || result?.date || "Saved locally"}
                   {result?.questionnaire_id ? ` · Deck #${result.questionnaire_id}` : ""}

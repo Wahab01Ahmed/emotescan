@@ -1,10 +1,13 @@
+import { useEffect, useState } from "react";
 import { STATUS_META, getEmotionMeta } from "../lib/emotions";
 
 export function EmotionBadge({ label, size = "sm" }) {
   const meta = getEmotionMeta(label);
   const pad = size === "md" ? "px-3 py-1 text-sm" : "px-2.5 py-0.5 text-xs";
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold ring-1 ring-inset ring-black/5 ${pad} ${meta.badge}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full font-semibold ring-1 ring-inset ring-black/10 dark:ring-white/15 dark:brightness-90 ${pad} ${meta.badge}`}
+    >
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
       {meta.label}
     </span>
@@ -15,7 +18,9 @@ export function StatusBadge({ status }) {
   const key = String(status || "draft").toLowerCase();
   const meta = STATUS_META[key] || STATUS_META.draft;
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.classes}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold dark:brightness-90 ${meta.classes}`}
+    >
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
       {meta.label}
     </span>
@@ -26,33 +31,81 @@ export function ScoreBar({ label, score, isDominant = false }) {
   const meta = getEmotionMeta(label);
   const pct = Math.max(0, Math.min(100, Math.round((Number(score) || 0) * 1000) / 10));
   const isTrace = pct > 0 && pct < 5;
+  const [isDark, setIsDark] = useState(() =>
+    typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const labelColor = isDark
+    ? isDominant
+      ? "#faf6f0"
+      : "#d6c9bc"
+    : isDominant
+      ? "#1f1a16"
+      : "#4f463e";
+
+  const pctColor = isDark
+    ? isDominant
+      ? "#faf6f0"
+      : isTrace
+        ? "#9c9084"
+        : "#d6c9bc"
+    : isDominant
+      ? "#1f1a16"
+      : isTrace
+        ? "#6e6257"
+        : "#4f463e";
+
+  const trackBg = isDark ? "#2a241f" : "#eae2d6";
+  const trackBorder = isDark ? "#3a322b" : "#d8cec0";
 
   return (
     <div className="group">
       <div className="mb-1.5 flex items-center justify-between text-xs">
-        <span className={`inline-flex items-center gap-2 font-semibold ${isDominant ? "text-slate-900 dark:text-[#faf6f0]" : "text-slate-600 dark:text-[#d6c9bc]"}`}>
-          <span className={`h-2 w-2 rounded-full ${meta.dot} ${isDominant ? "ring-2 ring-offset-1 ring-slate-200" : "opacity-80"}`} />
-          {meta.label}
+        <span className="inline-flex items-center gap-2 font-semibold" style={{ color: labelColor }}>
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{
+              backgroundColor: meta.stroke,
+              boxShadow: isDominant
+                ? `0 0 0 2px ${isDark ? "#1c1815" : "#fffdf9"}, 0 0 0 3.5px ${meta.stroke}`
+                : "none",
+            }}
+          />
+          <span style={{ color: labelColor }}>{meta.label}</span>
           {isDominant && (
-            <span className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+            <span className="rounded-md bg-[#262320] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#fffdf9] dark:bg-[#faf6f0] dark:text-[#1c1815]">
               Primary
             </span>
           )}
         </span>
-        <span
-          className={`tabular-nums font-semibold ${
-            isDominant ? "text-slate-900 dark:text-[#faf6f0]" : isTrace ? "text-slate-400 dark:text-[#9c9084]" : "text-slate-600 dark:text-[#d6c9bc]"
-          }`}
-        >
+        <span className="tabular-nums font-semibold" style={{ color: pctColor }}>
           {pct.toFixed(1)}%
         </span>
       </div>
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#2a241f] ring-1 ring-inset ring-slate-200/70 dark:ring-[#3a322b]">
+      <div
+        className="h-2.5 w-full overflow-hidden rounded-full"
+        style={{
+          backgroundColor: trackBg,
+          border: `1px solid ${trackBorder}`,
+        }}
+      >
         <div
-          className={`h-full rounded-full transition-all duration-500 ease-out ${meta.bar} ${
-            isDominant ? "opacity-100 shadow-sm" : isTrace ? "opacity-55" : "opacity-85"
-          }`}
-          style={{ width: pct > 0 ? `${Math.max(pct, 2.5)}%` : "0%" }}
+          className="h-full rounded-full transition-all duration-500 ease-out"
+          style={{
+            width: pct > 0 ? `${Math.max(pct, 2.5)}%` : "0%",
+            backgroundColor: meta.stroke,
+            opacity: isDominant ? 0.95 : isTrace ? 0.65 : 0.85,
+          }}
         />
       </div>
     </div>
@@ -69,7 +122,7 @@ export function RadialConfidence({ percentage = 0, label = "neutral", size = 148
 
   return (
     <div
-      className="relative inline-flex items-center justify-center rounded-full bg-white/80 shadow-soft ring-1 ring-slate-200/60"
+      className="relative inline-flex items-center justify-center rounded-full bg-white/80 shadow-soft ring-1 ring-slate-200/60 dark:bg-[#24201c] dark:ring-[#3a322b]"
       style={{ width: size + 16, height: size + 16 }}
     >
       <svg width={size} height={size} className="-rotate-90">
@@ -95,10 +148,10 @@ export function RadialConfidence({ percentage = 0, label = "neutral", size = 148
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+        <span className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-[#faf6f0]">
           {Math.round(value)}%
         </span>
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 mt-0.5">
+        <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500 dark:text-[#c5b9ac]">
           Confidence
         </span>
       </div>

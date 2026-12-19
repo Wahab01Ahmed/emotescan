@@ -66,7 +66,7 @@ export default function TakeQuestionnairePage() {
     try {
       const res = await apiRequest(`/api/questionnaires/${id}/responses`, {
         method: "POST",
-        answers: payloadAnswers,
+        body: JSON.stringify({ answers: payloadAnswers }),
       });
       const responseId = res?.result?.response_id ?? res?.response_id;
       navigate(`/results/${responseId}`, { replace: true });
